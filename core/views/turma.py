@@ -24,10 +24,9 @@ class TurmaViewSet(ModelViewSet):
     def get_queryset(self):
         qs = (
             Turma.objects
-            .filter(matriculas__usuario=self.request.user)
+            .filter(id__in=Matricula.objects.filter(usuario=self.request.user).values('turma_id'))
             .select_related('dono')
             .annotate(num_alunos=Count('matriculas', filter=Q(matriculas__papel=Matricula.Papel.ALUNO)))
-            .distinct()
         )
         arquivadas = self.request.query_params.get('arquivadas')
         if self.action == 'list' and arquivadas not in {'1', 'true'}:

@@ -67,6 +67,15 @@ class TurmaTests(Base):
         self.assertEqual(resp.data['papel'], 'aluno')
         self.assertEqual(turma.papel_de(self.aluno), 'aluno')
 
+    def test_total_de_alunos_conta_todos_os_membros(self):
+        turma = self.criar_turma()
+        self.entrar(self.aluno, turma)
+        self.entrar(self.outro, turma)
+        for user in (self.prof, self.aluno):
+            self.como(user)
+            resp = self.client.get(f'/api/turmas/{turma.id}/')
+            self.assertEqual(resp.data['total_alunos'], 2)
+
     def test_codigo_invalido(self):
         self.como(self.aluno)
         resp = self.client.post('/api/turmas/entrar/', {'codigo': 'ZZZ-999'}, format='json')
