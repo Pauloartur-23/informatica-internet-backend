@@ -267,8 +267,8 @@ REST_FRAMEWORK = {
 # ============================================================
 
 SPECTACULAR_SETTINGS = {
-    'TITLE': '<PROJETO> API',
-    'DESCRIPTION': 'API para o projeto <descreva aqui seu projeto>.',
+    'TITLE': 'Sala de Aula API',
+    'DESCRIPTION': 'Turmas, atividades, provas e entregas.',
     'VERSION': '1.0.0',
 }
 

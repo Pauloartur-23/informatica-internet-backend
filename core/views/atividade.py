@@ -1,147 +1,282 @@
-from django.db import models
+import random
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponse
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import status
+from rest_framework import mixins, status
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
-from core.models import Atividade, Bloco
-from core.serializers import AtividadeSerializer, BlocoSerializer
+from core.gabarito import corrigir, tem_questao_manual
+from core.models import Atividade, Bloco, Entrega, Matricula
+from core.permissions import exigir_professor, turma_do_membro
+from core.serializers import (
+    AtividadeSerializer,
+    BlocoSerializer,
+    CorrecaoSerializer,
+    EntregaProfessorSerializer,
+    EntregaSerializer,
+)
 
 
-class BlocoViewSet(ModelViewSet):
-    queryset = Bloco.objects.select_related('atividade').all()
-    serializer_class = BlocoSerializer
+def turmas_onde(user, papel=None):
+    filtro = Matricula.objects.filter(usuario=user)
+    if papel:
+        filtro = filtro.filter(papel=papel)
+    return filtro.values('turma_id')
 
-    def get_permissions(self):
-        if self.action in ['list', 'retrieve']:
-            return [AllowAny()]
-        return [IsAuthenticated()]
 
-    def get_queryset(self):
-        qs = super().get_queryset()
-        atividade = self.request.query_params.get('atividade')
-        if atividade:
-            qs = qs.filter(atividade_id=atividade)
-        return qs
+def atividades_visiveis(user):
+    """Atividades que o usuário pode ver: tudo nas turmas em que é professor, só o publicado nas outras."""
+    agora = timezone.now()
+    return Atividade.objects.filter(
+        Q(turma_id__in=turmas_onde(user, Matricula.Papel.PROFESSOR))
+        | Q(
+            turma_id__in=turmas_onde(user, Matricula.Papel.ALUNO),
+            status=Atividade.Status.PUBLICADA,
+        )
+        & (Q(publicar_em__isnull=True) | Q(publicar_em__lte=agora))
+    )
+
+
+def finalizar_entrega(entrega):
+    """Envia a entrega e aplica a correção automática das questões objetivas."""
+    atividade = entrega.atividade
+    blocos = list(atividade.blocos.all())
+    nota, total, correcao = corrigir(blocos, entrega.respostas)
+    entrega.status = Entrega.Status.ENVIADA
+    entrega.enviada_em = timezone.now()
+    if total:
+        # Escala a nota para o valor da atividade, se ele foi definido.
+        if atividade.pontos is not None:
+            nota = (nota / total * atividade.pontos).quantize(Decimal('0.01'))
+        entrega.nota_automatica = nota
+        entrega.correcao = correcao
+        if not tem_questao_manual(blocos):
+            entrega.nota = nota
+            entrega.status = Entrega.Status.DEVOLVIDA
+    entrega.save()
+    return entrega
 
 
 class AtividadeViewSet(ModelViewSet):
-    queryset = (
-        Atividade.objects.select_related('ano', 'disciplina', 'autor')
-        .prefetch_related('blocos')
-        .all()
-    )
     serializer_class = AtividadeSerializer
-
-    def get_permissions(self):
-        if self.action in ['list', 'retrieve', 'exportar']:
-            return [AllowAny()]
-        return [IsAuthenticated()]
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        qs = atividades_visiveis(self.request.user).select_related('turma', 'autor').prefetch_related('blocos')
         params = self.request.query_params
-
-        disciplina = params.get('disciplina')
-        if disciplina:
-            qs = qs.filter(disciplina__slug=disciplina)
-
-        ano = params.get('ano')
-        if ano:
-            qs = qs.filter(ano_id=ano)
-
-        status_f = params.get('status')
-        if status_f:
-            qs = qs.filter(status=status_f)
-
-        categoria = params.get('categoria')
-        if categoria:
-            qs = qs.filter(categoria=categoria)
-
-        autor = params.get('autor')
-        if autor:
-            qs = qs.filter(autor_id=autor)
-
+        for campo in ('turma', 'tipo', 'status', 'topico'):
+            valor = params.get(campo)
+            if valor:
+                qs = qs.filter(**{campo: valor})
         return qs
+
+    def _eh_professor(self, atividade):
+        return atividade.turma.eh_professor(self.request.user)
+
+    def _exigir_professor(self, atividade):
+        exigir_professor(self.request.user, atividade.turma)
+
+    def _contexto_aluno(self, atividade):
+        """Na prova, o aluno só vê as questões depois de começar uma tentativa."""
+        ctx = self.get_serializer_context()
+        if atividade.tipo != Atividade.Tipo.PROVA:
+            return ctx
+        entrega = atividade.entregas.filter(aluno=self.request.user).order_by('-tentativa').first()
+        if entrega is None:
+            ctx['ocultar_blocos'] = True
+            return ctx
+        ctx['ordem'] = entrega.ordem_questoes
+        if entrega.status != Entrega.Status.EM_ANDAMENTO and atividade.resultado_visivel():
+            ctx['mostrar_gabarito'] = True
+        return ctx
+
+    def retrieve(self, request, *args, **kwargs):
+        atividade = self.get_object()
+        if self._eh_professor(atividade):
+            ctx = {**self.get_serializer_context(), 'mostrar_gabarito': True}
+        else:
+            ctx = self._contexto_aluno(atividade)
+        return Response(AtividadeSerializer(atividade, context=ctx).data)
+
+    def list(self, request, *args, **kwargs):
+        # Na listagem, só o professor recebe os blocos completos; aluno recebe sem prova aberta.
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        itens = page if page is not None else queryset
+        professor_em = set(
+            Matricula.objects.filter(usuario=request.user, papel=Matricula.Papel.PROFESSOR).values_list(
+                'turma_id', flat=True
+            )
+        )
+        dados = []
+        for atividade in itens:
+            if atividade.turma_id in professor_em:
+                ctx = {**self.get_serializer_context(), 'mostrar_gabarito': True}
+            else:
+                ctx = {**self.get_serializer_context(), 'ocultar_blocos': atividade.tipo == Atividade.Tipo.PROVA}
+            dados.append(AtividadeSerializer(atividade, context=ctx).data)
+        if page is not None:
+            return self.get_paginated_response(dados)
+        return Response(dados)
+
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        if self.action in {'create', 'update', 'partial_update'}:
+            ctx['mostrar_gabarito'] = True
+        return ctx
+
+    def perform_update(self, serializer):
+        self._exigir_professor(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._exigir_professor(instance)
+        instance.delete()
 
     def perform_create(self, serializer):
         serializer.save(autor=self.request.user)
 
     @extend_schema(
         methods=['GET'],
-        summary="Listar blocos de uma atividade",
+        summary='Listar blocos de uma atividade',
         responses={200: BlocoSerializer(many=True)},
     )
     @extend_schema(
         methods=['POST'],
-        summary="Criar blocos em uma atividade",
+        summary='Adicionar blocos a uma atividade',
         request=BlocoSerializer(many=True),
         responses={201: BlocoSerializer(many=True)},
     )
     @action(detail=True, methods=['get', 'post'])
     def blocos(self, request, pk=None):
         atividade = self.get_object()
-
         if request.method == 'GET':
-            blocos = atividade.blocos.all().order_by('ordem')
-            serializer = BlocoSerializer(blocos, many=True)
-            return Response(serializer.data)
+            return self.retrieve(request, pk=pk)
 
+        self._exigir_professor(atividade)
         serializer = BlocoSerializer(data=request.data, many=True)
         serializer.is_valid(raise_exception=True)
-        inicio = atividade.blocos.aggregate(max=models.Max('ordem')).get('ordem__max') or -1
+        ultima = atividade.blocos.order_by('-ordem').values_list('ordem', flat=True).first()
+        inicio = -1 if ultima is None else ultima
         for offset, bloco in enumerate(serializer.validated_data):
-            bloco['ordem'] = bloco.get('ordem', inicio + 1 + offset)
+            bloco['ordem'] = inicio + 1 + offset
             Bloco.objects.create(atividade=atividade, **bloco)
-        blocos = atividade.blocos.all().order_by('ordem')
-        out = BlocoSerializer(blocos, many=True)
+        out = BlocoSerializer(atividade.blocos.all().order_by('ordem'), many=True)
         return Response(out.data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
-        summary="Duplicar atividade",
-        description="Copia a atividade com todos os blocos e metadados como rascunho.",
+        summary='Duplicar atividade',
+        description='Copia a atividade como rascunho, na mesma turma ou em outra turma em que você é professor.',
         responses={201: AtividadeSerializer},
     )
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def duplicar(self, request, pk=None):
         original = self.get_object()
-        copia = Atividade(
-            titulo=f'Cópia de {original.titulo}',
-            descricao=original.descricao,
-            ano=original.ano,
-            disciplina=original.disciplina,
-            autor=request.user,
-            categoria=original.categoria,
-            dificuldade=original.dificuldade,
-            tempo_estimado=original.tempo_estimado,
-            tags=original.tags,
-            pre_requisitos=original.pre_requisitos,
-            prazo_recomendado=original.prazo_recomendado,
-            status=Atividade.Status.RASCUNHO,
-        )
+        self._exigir_professor(original)
+        destino = original.turma
+        turma_id = request.data.get('turma')
+        if turma_id:
+            destino, _papel = turma_do_membro(request.user, turma_id)
+            exigir_professor(request.user, destino)
+        copia = Atividade.objects.get(pk=original.pk)
+        copia.pk = None
+        copia.turma = destino
+        copia.autor = request.user
+        copia.titulo = f'Cópia de {original.titulo}'[:200]
+        copia.status = Atividade.Status.RASCUNHO
+        copia.fixada = False
+        copia.resultado_liberado = False
         copia.save()
-        for ordem, bloco in enumerate(original.blocos.all().order_by('ordem')):
-            Bloco.objects.create(
-                atividade=copia,
-                tipo=bloco.tipo,
-                ordem=ordem,
-                dados=bloco.dados,
-            )
-        serializer = AtividadeSerializer(copia, context={'request': request})
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        for bloco in original.blocos.all().order_by('ordem'):
+            Bloco.objects.create(atividade=copia, tipo=bloco.tipo, ordem=bloco.ordem, dados=bloco.dados)
+        ctx = {**self.get_serializer_context(), 'mostrar_gabarito': True}
+        return Response(AtividadeSerializer(copia, context=ctx).data, status=status.HTTP_201_CREATED)
+
+    # ---------------------------------------------------------------
+    # Entregas e provas (lado do aluno)
+    # ---------------------------------------------------------------
+
+    @extend_schema(summary='Começar (ou retomar) uma entrega ou tentativa de prova', responses={200: EntregaSerializer})
+    @action(detail=True, methods=['post'])
+    def iniciar(self, request, pk=None):
+        atividade = self.get_object()
+        if self._eh_professor(atividade):
+            raise PermissionDenied('Professores não respondem às atividades da própria turma.')
+        if not atividade.aceita_respostas:
+            raise ValidationError('Essa atividade não recebe respostas.')
+
+        atual = atividade.entregas.filter(aluno=request.user).order_by('-tentativa').first()
+        if atual and atual.status == Entrega.Status.EM_ANDAMENTO:
+            if atual.expirada:
+                finalizar_entrega(atual)
+            else:
+                return Response(EntregaSerializer(atual).data)
+
+        if atividade.tipo == Atividade.Tipo.PROVA and atividade.prazo_encerrado:
+            raise ValidationError('O prazo dessa prova já terminou.')
+        feitas = atividade.entregas.filter(aluno=request.user).count()
+        if feitas >= atividade.tentativas:
+            raise ValidationError('Você já usou todas as tentativas.')
+
+        ordem = []
+        if atividade.embaralhar:
+            ordem = list(atividade.blocos.filter(tipo='question').values_list('id', flat=True))
+            random.shuffle(ordem)
+        entrega = Entrega.objects.create(
+            atividade=atividade, aluno=request.user, tentativa=feitas + 1, ordem_questoes=ordem
+        )
+        return Response(EntregaSerializer(entrega).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(summary='Minhas entregas nesta atividade', responses={200: EntregaSerializer(many=True)})
+    @action(detail=True, methods=['get'], url_path='minhas-entregas')
+    def minhas_entregas(self, request, pk=None):
+        atividade = self.get_object()
+        entregas = atividade.entregas.filter(aluno=request.user).order_by('-tentativa')
+        for entrega in entregas:
+            if entrega.status == Entrega.Status.EM_ANDAMENTO and entrega.expirada:
+                finalizar_entrega(entrega)
+        return Response(EntregaSerializer(entregas, many=True).data)
+
+    # ---------------------------------------------------------------
+    # Lado do professor
+    # ---------------------------------------------------------------
+
+    @extend_schema(summary='Entregas dos alunos (professor)', responses={200: EntregaProfessorSerializer(many=True)})
+    @action(detail=True, methods=['get'])
+    def entregas(self, request, pk=None):
+        atividade = self.get_object()
+        self._exigir_professor(atividade)
+        entregas = atividade.entregas.select_related('aluno').order_by('aluno__name', '-tentativa')
+        return Response(EntregaProfessorSerializer(entregas, many=True).data)
+
+    @extend_schema(summary='Liberar (ou esconder) o resultado da prova para os alunos')
+    @action(detail=True, methods=['post'], url_path='liberar-resultado')
+    def liberar_resultado(self, request, pk=None):
+        atividade = self.get_object()
+        self._exigir_professor(atividade)
+        atividade.resultado_liberado = bool(request.data.get('liberado', True))
+        atividade.save(update_fields=['resultado_liberado', 'atualizado_em'])
+        return Response({'resultado_liberado': atividade.resultado_liberado})
 
     @extend_schema(
-        summary="Exportar atividade",
-        description="Exporta a atividade em Markdown ou PDF.",
+        summary='Exportar atividade',
+        description='Exporta a atividade em Markdown ou PDF.',
         parameters=[OpenApiParameter('formato', str)],
         responses={200: str},
     )
     @action(detail=True, methods=['get'])
     def exportar(self, request, pk=None):
         atividade = self.get_object()
+        self._exigir_professor(atividade)
         formato = request.query_params.get('formato', 'markdown')
 
         if formato == 'pdf':
@@ -162,7 +297,7 @@ class AtividadeViewSet(ModelViewSet):
                 md.extend([dados.get('content', ''), ''])
             elif tipo == 'heading':
                 level = dados.get('level', 2)
-                md.extend([f"{'#' * level} {dados.get('content', '')}", ''])
+                md.extend([f'{"#" * level} {dados.get("content", "")}', ''])
             elif tipo == 'markdown':
                 md.extend([dados.get('content', ''), ''])
             elif tipo == 'code':
@@ -195,50 +330,29 @@ class AtividadeViewSet(ModelViewSet):
         return HttpResponse('\n'.join(md).strip(), content_type='text/markdown; charset=utf-8')
 
     @extend_schema(
-        summary="Importar atividade a partir de Markdown",
-        description="Converte texto Markdown em blocos e cria a atividade como rascunho.",
+        summary='Importar atividade a partir de Markdown',
+        description='Converte texto Markdown em blocos e cria a atividade como rascunho na turma informada.',
         responses={201: AtividadeSerializer},
     )
     @action(detail=False, methods=['post'])
     def importar(self, request):
-        titulo = request.data.get('titulo') or 'Atividade importada'
-        disciplina_slug = request.data.get('disciplina')
-        ano_id = request.data.get('ano')
-
-        from core.models import Disciplina
-
-        try:
-            disciplina = Disciplina.objects.get(slug=disciplina_slug)
-        except Disciplina.DoesNotExist:
-            return Response(
-                {'disciplina': 'Disciplina inválida.'}, status=status.HTTP_400_BAD_REQUEST
-            )
-        if ano_id and int(ano_id) != disciplina.ano_id:
-            return Response(
-                {'ano': 'O ano informado não corresponde à disciplina.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        ano = disciplina.ano
-
+        turma, _papel = turma_do_membro(request.user, request.data.get('turma'))
+        exigir_professor(request.user, turma)
         markdown = request.data.get('markdown', '')
         if not markdown:
-            return Response(
-                {'markdown': 'Informe o conteúdo em Markdown.'}, status=status.HTTP_400_BAD_REQUEST
-            )
+            raise ValidationError({'markdown': 'Informe o conteúdo em Markdown.'})
 
-        blocos = self._markdown_para_blocos(markdown)
         atividade = Atividade.objects.create(
-            titulo=titulo,
-            ano=ano,
-            disciplina=disciplina,
+            turma=turma,
+            titulo=request.data.get('titulo') or 'Atividade importada',
             autor=request.user,
             status=Atividade.Status.RASCUNHO,
         )
-        for ordem, bloco in enumerate(blocos):
+        for ordem, bloco in enumerate(self._markdown_para_blocos(markdown)):
             Bloco.objects.create(atividade=atividade, ordem=ordem, **bloco)
 
-        serializer = AtividadeSerializer(atividade, context={'request': request})
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        ctx = {**self.get_serializer_context(), 'mostrar_gabarito': True}
+        return Response(AtividadeSerializer(atividade, context=ctx).data, status=status.HTTP_201_CREATED)
 
     @staticmethod
     def _markdown_para_blocos(markdown):
@@ -265,7 +379,10 @@ class AtividadeViewSet(ModelViewSet):
 
             if line.startswith('#'):
                 level = len(line) - len(line.lstrip('#'))
-                blocos.append({'tipo': 'heading', 'dados': {'content': line.lstrip('# ').strip(), 'level': min(level, 6)}})
+                blocos.append({
+                    'tipo': 'heading',
+                    'dados': {'content': line.lstrip('# ').strip(), 'level': min(level, 6)},
+                })
                 i += 1
                 continue
 
@@ -290,3 +407,93 @@ class AtividadeViewSet(ModelViewSet):
             blocos.append({'tipo': 'text', 'dados': {'content': ' '.join(paragrafo)}})
 
         return blocos
+
+
+class EntregaViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.ListModelMixin, GenericViewSet):
+    """
+    Entregas. O aluno vê e edita as próprias (enquanto estão em andamento);
+    o professor vê as da turma e corrige.
+    """
+
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = Entrega.objects.select_related('atividade', 'atividade__turma', 'aluno').filter(
+            Q(aluno=user) | Q(atividade__turma_id__in=turmas_onde(user, Matricula.Papel.PROFESSOR))
+        )
+        atividade = self.request.query_params.get('atividade')
+        if atividade:
+            qs = qs.filter(atividade_id=atividade)
+        return qs
+
+    def get_serializer_class(self):
+        return EntregaSerializer
+
+    def _eh_dono(self, entrega):
+        return entrega.aluno_id == self.request.user.id
+
+    def retrieve(self, request, *args, **kwargs):
+        entrega = self.get_object()
+        if self._eh_dono(entrega):
+            return Response(EntregaSerializer(entrega).data)
+        return Response(EntregaProfessorSerializer(entrega).data)
+
+    def list(self, request, *args, **kwargs):
+        dados = [
+            (EntregaSerializer if self._eh_dono(e) else EntregaProfessorSerializer)(e).data
+            for e in self.get_queryset().order_by('-iniciada_em')
+        ]
+        return Response(dados)
+
+    def perform_update(self, serializer):
+        entrega = serializer.instance
+        if not self._eh_dono(entrega):
+            raise PermissionDenied('Use a correção para alterar a entrega de um aluno.')
+        if entrega.status != Entrega.Status.EM_ANDAMENTO:
+            raise ValidationError('Essa entrega já foi enviada.')
+        if entrega.expirada:
+            finalizar_entrega(entrega)
+            raise ValidationError('O tempo acabou. Suas respostas salvas foram enviadas.')
+        serializer.save()
+
+    @extend_schema(summary='Enviar a entrega ou a prova', responses={200: EntregaSerializer})
+    @action(detail=True, methods=['post'])
+    def enviar(self, request, pk=None):
+        entrega = self.get_object()
+        if not self._eh_dono(entrega):
+            raise PermissionDenied('Só o aluno pode enviar a própria entrega.')
+        if entrega.status != Entrega.Status.EM_ANDAMENTO:
+            raise ValidationError('Essa entrega já foi enviada.')
+        if not entrega.expirada:
+            # Salva o que veio junto com o envio (última resposta antes de enviar).
+            serializer = EntregaSerializer(entrega, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+        finalizar_entrega(entrega)
+        entrega.refresh_from_db()
+        return Response(EntregaSerializer(entrega).data)
+
+    @extend_schema(
+        summary='Corrigir a entrega (professor)',
+        request=CorrecaoSerializer,
+        responses={200: EntregaProfessorSerializer},
+    )
+    @action(detail=True, methods=['post'])
+    def corrigir(self, request, pk=None):
+        entrega = self.get_object()
+        exigir_professor(request.user, entrega.atividade.turma)
+        dados = CorrecaoSerializer(data=request.data)
+        dados.is_valid(raise_exception=True)
+        if 'nota' in dados.validated_data:
+            entrega.nota = dados.validated_data['nota']
+        if 'comentario' in dados.validated_data:
+            entrega.comentario = dados.validated_data['comentario']
+        if 'correcao' in dados.validated_data:
+            entrega.correcao = {**(entrega.correcao or {}), **dados.validated_data['correcao']}
+        if entrega.status == Entrega.Status.EM_ANDAMENTO:
+            entrega.enviada_em = entrega.enviada_em or timezone.now()
+        entrega.status = Entrega.Status.DEVOLVIDA
+        entrega.save()
+        return Response(EntregaProfessorSerializer(entrega).data)

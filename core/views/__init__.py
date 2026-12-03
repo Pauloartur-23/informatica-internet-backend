@@ -4,8 +4,7 @@ from .token import (
     CustomTokenVerifyView,
 )
 from .user import UserRegistrationView, UserViewSet
-from .ano import AnoViewSet
-from .disciplina import DisciplinaViewSet
-from .atividade import AtividadeViewSet, BlocoViewSet
+from .turma import AvisoViewSet, TurmaViewSet
+from .atividade import AtividadeViewSet, EntregaViewSet
 from .arquivo import ArquivoViewSet
 from .busca import BuscaView

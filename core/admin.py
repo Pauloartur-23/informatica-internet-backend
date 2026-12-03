@@ -52,9 +52,10 @@ class UserAdmin(BaseUserAdmin):
     )
 
 
-class DisciplinaInline(admin.TabularInline):
-    model = models.Disciplina
+class MatriculaInline(admin.TabularInline):
+    model = models.Matricula
     extra = 0
+    autocomplete_fields = ['usuario']
 
 
 class BlocoInline(admin.TabularInline):
@@ -63,26 +64,26 @@ class BlocoInline(admin.TabularInline):
     fields = ('tipo', 'ordem', 'dados')
 
 
-@admin.register(models.Ano)
-class AnoAdmin(admin.ModelAdmin):
-    list_display = ('numero', 'descricao')
-    search_fields = ('numero', 'descricao')
-    inlines = [DisciplinaInline]
+@admin.register(models.Turma)
+class TurmaAdmin(admin.ModelAdmin):
+    list_display = ('nome', 'codigo', 'dono', 'arquivada', 'criado_em')
+    list_filter = ('arquivada',)
+    search_fields = ('nome', 'codigo', 'dono__email')
+    readonly_fields = ('codigo',)
+    inlines = [MatriculaInline]
 
 
-@admin.register(models.Disciplina)
-class DisciplinaAdmin(admin.ModelAdmin):
-    list_display = ('slug', 'nome', 'ano', 'icone')
-    list_filter = ('ano',)
-    search_fields = ('nome', 'slug', 'descricao')
-    list_editable = ('icone',)
+@admin.register(models.Aviso)
+class AvisoAdmin(admin.ModelAdmin):
+    list_display = ('turma', 'autor', 'fixado', 'criado_em')
+    search_fields = ('texto',)
 
 
 @admin.register(models.Atividade)
 class AtividadeAdmin(admin.ModelAdmin):
-    list_display = ('titulo', 'disciplina', 'ano', 'autor', 'categoria', 'status', 'dificuldade', 'fixada', 'atualizado_em')
-    list_filter = ('categoria', 'status', 'dificuldade', 'ano', 'disciplina', 'fixada')
-    search_fields = ('titulo', 'descricao', 'tags')
+    list_display = ('titulo', 'turma', 'tipo', 'autor', 'status', 'prazo', 'fixada', 'atualizado_em')
+    list_filter = ('tipo', 'status', 'fixada')
+    search_fields = ('titulo', 'descricao', 'turma__nome')
     date_hierarchy = 'criado_em'
     inlines = [BlocoInline]
 
@@ -94,9 +95,16 @@ class BlocoAdmin(admin.ModelAdmin):
     search_fields = ('atividade__titulo',)
 
 
+@admin.register(models.Entrega)
+class EntregaAdmin(admin.ModelAdmin):
+    list_display = ('atividade', 'aluno', 'tentativa', 'status', 'nota', 'enviada_em')
+    list_filter = ('status',)
+    search_fields = ('atividade__titulo', 'aluno__email')
+
+
 @admin.register(models.Arquivo)
 class ArquivoAdmin(admin.ModelAdmin):
-    list_display = ('nome', 'atividade', 'tipo_arquivo', 'tamanho', 'criado_em')
+    list_display = ('nome', 'atividade', 'entrega', 'tipo_arquivo', 'tamanho', 'criado_em')
     search_fields = ('nome',)
     list_filter = ('tipo_arquivo',)
 

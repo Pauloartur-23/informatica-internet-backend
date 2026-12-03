@@ -7,8 +7,14 @@ from core.models import User
 class UserSerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'email', 'name', 'is_active', 'is_staff', 'is_superuser', 'last_login', 'groups']
-        depth = 1
+        fields = ['id', 'email', 'name']
+        read_only_fields = ['id', 'email']
+
+
+class MembroSerializer(ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['id', 'email', 'name']
 
 
 class UserRegistrationSerializer(ModelSerializer):
