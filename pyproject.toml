@@ -61,7 +61,7 @@ without-hashes = "true"
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ['migrations', '__init__.py', 'manage.py']
+extend-exclude = ['migrations', '__init__.py', 'manage.py', 'scripts']
 
 [tool.ruff.lint]
 preview = true
