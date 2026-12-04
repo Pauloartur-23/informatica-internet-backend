@@ -260,7 +260,29 @@ REST_FRAMEWORK = {
         'app.pagination.CustomPagination',
 
     'PAGE_SIZE': 10,
+
+    # Login com Google e troca de senha: poucas tentativas por IP.
+    'DEFAULT_THROTTLE_RATES': {'acesso': os.getenv('THROTTLE_ACESSO', '20/hour')},
 }
+
+# ============================================================
+# Entrar com o Google e e-mail de troca de senha
+# ============================================================
+
+# Client ID do Google Identity Services (o mesmo que vai no VITE_GOOGLE_CLIENT_ID do front).
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
+
+# Sem EMAIL_HOST, o e-mail aparece no terminal do servidor (bom para testar localmente).
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Sala <nao-responda@sala.local>')
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 2
 
 # ============================================================
 # OpenAPI / Swagger

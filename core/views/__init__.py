@@ -8,3 +8,4 @@ from .turma import AvisoViewSet, TurmaViewSet
 from .atividade import AtividadeViewSet, EntregaViewSet
 from .arquivo import ArquivoViewSet
 from .busca import BuscaView
+from .acesso import EsqueciSenhaView, GoogleLoginView, RedefinirSenhaView

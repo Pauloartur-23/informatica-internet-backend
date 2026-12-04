@@ -16,6 +16,9 @@ from core.views import (
     CustomTokenRefreshView,
     CustomTokenVerifyView,
     EntregaViewSet,
+    EsqueciSenhaView,
+    GoogleLoginView,
+    RedefinirSenhaView,
     TurmaViewSet,
     UserRegistrationView,
     UserViewSet,
@@ -53,6 +56,9 @@ urlpatterns = [
     # Registro de usuários
     path('api/registro/', UserRegistrationView.as_view(), name='user_registration'),
     # Busca
+    path('api/acesso/google/', GoogleLoginView.as_view(), name='acesso_google'),
+    path('api/acesso/esqueci-senha/', EsqueciSenhaView.as_view(), name='esqueci_senha'),
+    path('api/acesso/redefinir-senha/', RedefinirSenhaView.as_view(), name='redefinir_senha'),
     path('api/busca/', BuscaView.as_view(), name='busca'),
     # API
     path('api/', include(router.urls)),
