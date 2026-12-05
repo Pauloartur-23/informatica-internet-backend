@@ -1,7 +1,6 @@
 import mimetypes
-from pathlib import Path
-
 import re
+from pathlib import Path
 
 from django.http import FileResponse, Http404, HttpResponse
 from django.views.decorators.http import require_GET
@@ -56,7 +55,7 @@ def serve_stored_file(request, path):
 
 
 class DocumentUploadViewSet(CreateViewSet, mixins.RetrieveModelMixin):
-    queryset = Document.objects.all() #  pylint: disable=no-member
+    queryset = Document.objects.all()  # pylint: disable=no-member
     serializer_class = DocumentUploadSerializer
     parser_classes = [parsers.FormParser, parsers.MultiPartParser]
 
@@ -74,12 +73,12 @@ class DocumentUploadViewSet(CreateViewSet, mixins.RetrieveModelMixin):
 
 
 class ImageUploadViewSet(CreateViewSet):
-    queryset = Image.objects.all() #  pylint: disable=no-member
+    queryset = Image.objects.all()  # pylint: disable=no-member
     serializer_class = ImageUploadSerializer
     parser_classes = [parsers.FormParser, parsers.MultiPartParser]
 
 
 class VideoUploadViewSet(CreateViewSet):
-    queryset = Video.objects.all() #  pylint: disable=no-member
+    queryset = Video.objects.all()  # pylint: disable=no-member
     serializer_class = VideoUploadSerializer
     parser_classes = [parsers.FormParser, parsers.MultiPartParser]

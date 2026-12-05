@@ -6,30 +6,33 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 from rest_framework.routers import DefaultRouter
+
 from core.views import (
-    AnoViewSet,
     ArquivoViewSet,
     AtividadeViewSet,
-    BlocoViewSet,
+    AvisoViewSet,
     BuscaView,
     CustomTokenObtainPairView,
     CustomTokenRefreshView,
     CustomTokenVerifyView,
-    DisciplinaViewSet,
+    EntregaViewSet,
+    EsqueciSenhaView,
+    GoogleLoginView,
+    RedefinirSenhaView,
+    TurmaViewSet,
     UserRegistrationView,
     UserViewSet,
 )
-
 from uploader.router import router as uploader_router
 from uploader.views import serve_stored_file
 
 router = DefaultRouter()
 
 router.register(r'usuarios', UserViewSet, basename='usuarios')
-router.register(r'anos', AnoViewSet, basename='anos')
-router.register(r'disciplinas', DisciplinaViewSet, basename='disciplinas')
+router.register(r'turmas', TurmaViewSet, basename='turmas')
+router.register(r'avisos', AvisoViewSet, basename='avisos')
 router.register(r'atividades', AtividadeViewSet, basename='atividades')
-router.register(r'blocos', BlocoViewSet, basename='blocos')
+router.register(r'entregas', EntregaViewSet, basename='entregas')
 router.register(r'arquivos', ArquivoViewSet, basename='arquivos')
 
 urlpatterns = [
@@ -53,6 +56,9 @@ urlpatterns = [
     # Registro de usuários
     path('api/registro/', UserRegistrationView.as_view(), name='user_registration'),
     # Busca
+    path('api/acesso/google/', GoogleLoginView.as_view(), name='acesso_google'),
+    path('api/acesso/esqueci-senha/', EsqueciSenhaView.as_view(), name='esqueci_senha'),
+    path('api/acesso/redefinir-senha/', RedefinirSenhaView.as_view(), name='redefinir_senha'),
     path('api/busca/', BuscaView.as_view(), name='busca'),
     # API
     path('api/', include(router.urls)),

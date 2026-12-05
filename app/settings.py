@@ -31,10 +31,7 @@ ALLOWED_HOSTS = ['*']
 
 FRONTEND_URLS = [
     url.strip().rstrip('/')
-    for url in os.getenv(
-        'FRONTEND_URLS',
-        'http://localhost:5173,http://127.0.0.1:5173'
-    ).split(',')
+    for url in os.getenv('FRONTEND_URLS', 'http://localhost:5173,http://127.0.0.1:5173').split(',')
     if url.strip()
 ]
 
@@ -63,14 +60,12 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-
     # Terceiros
     'corsheaders',
     'django_extensions',
     'django_filters',
     'drf_spectacular',
     'rest_framework',
-
     # Aplicações do projeto
     'core',
     'uploader',
@@ -245,30 +240,41 @@ AUTH_USER_MODEL = 'core.User'
 # ============================================================
 
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-    ),
-
-    'DEFAULT_PERMISSION_CLASSES': (
-        'rest_framework.permissions.AllowAny',
-    ),
-
-    'DEFAULT_SCHEMA_CLASS':
-        'drf_spectacular.openapi.AutoSchema',
-
-    'DEFAULT_PAGINATION_CLASS':
-        'app.pagination.CustomPagination',
-
+    'DEFAULT_AUTHENTICATION_CLASSES': ('rest_framework_simplejwt.authentication.JWTAuthentication',),
+    'DEFAULT_PERMISSION_CLASSES': ('rest_framework.permissions.AllowAny',),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_PAGINATION_CLASS': 'app.pagination.CustomPagination',
     'PAGE_SIZE': 10,
+    # Login com Google e troca de senha: poucas tentativas por IP.
+    'DEFAULT_THROTTLE_RATES': {'acesso': os.getenv('THROTTLE_ACESSO', '20/hour')},
 }
+
+# ============================================================
+# Entrar com o Google e e-mail de troca de senha
+# ============================================================
+
+# Client ID do Google Identity Services (o mesmo que vai no VITE_GOOGLE_CLIENT_ID do front).
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
+
+# Sem EMAIL_HOST, o e-mail aparece no terminal do servidor (bom para testar localmente).
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Sala <nao-responda@sala.local>')
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 2
 
 # ============================================================
 # OpenAPI / Swagger
 # ============================================================
 
 SPECTACULAR_SETTINGS = {
-    'TITLE': '<PROJETO> API',
-    'DESCRIPTION': 'API para o projeto <descreva aqui seu projeto>.',
+    'TITLE': 'Sala de Aula API',
+    'DESCRIPTION': 'Turmas, atividades, provas e entregas.',
     'VERSION': '1.0.0',
 }
 
@@ -291,7 +297,8 @@ print('CONFIGURAÇÃO DA APLICAÇÃO')
 print('=' * 70)
 
 print(f'DEBUG....................: {DEBUG if DEBUG else "NÃO DEFINIDO"}')
-print(f'SECRET_KEY...............: {"definida" if SECRET_KEY and SECRET_KEY != "django-insecure" else "INSEGURA (padrão)"}')
+_chave_ok = SECRET_KEY and SECRET_KEY != 'django-insecure'
+print(f'SECRET_KEY...............: {"definida" if _chave_ok else "INSEGURA (padrão)"}')
 
 print()
 

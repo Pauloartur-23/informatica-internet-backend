@@ -3,7 +3,6 @@ Database models.
 """
 
 from django.db import models
-from django.utils.translation import gettext_lazy as _
 
 from .atividade import Atividade
 
@@ -23,7 +22,7 @@ class Bloco(models.Model):
         EMBED = 'embed', 'Embed'
         LISTA = 'list', 'Lista'
         PASSOS = 'steps', 'Passo a Passo'
-        CHECKLIST = 'checklist', 'Checklista'
+        CHECKLIST = 'checklist', 'Checklist'
         TABELA = 'table', 'Tabela'
         CITACAO = 'quote', 'Citação'
         AVISO = 'alert', 'Aviso'
