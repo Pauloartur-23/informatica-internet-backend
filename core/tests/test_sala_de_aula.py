@@ -323,3 +323,40 @@ class TarefaTests(Base):
         entrega_id = self.client.post(f'/api/atividades/{tarefa.id}/iniciar/').data['id']
         resp = self.client.post(f'/api/entregas/{entrega_id}/corrigir/', {'nota': 10}, format='json')
         self.assertEqual(resp.status_code, 403)
+
+    def test_nota_fora_do_valor_da_tarefa(self):
+        turma = self.criar_turma()
+        self.entrar(self.aluno, turma)
+        tarefa = self.criar_atividade(turma, tipo='tarefa')
+        tarefa.pontos = 10
+        tarefa.save()
+        self.como(self.aluno)
+        entrega_id = self.client.post(f'/api/atividades/{tarefa.id}/iniciar/').data['id']
+        self.como(self.prof)
+        for nota in ('11', '-1'):
+            resp = self.client.post(f'/api/entregas/{entrega_id}/corrigir/', {'nota': nota}, format='json')
+            self.assertEqual(resp.status_code, 400, nota)
+
+
+class ExportarTests(Base):
+    def test_markdown_com_gabarito(self):
+        turma = self.criar_turma()
+        atividade = self.criar_atividade(
+            turma,
+            blocos=[
+                {'tipo': 'heading', 'dados': {'content': 'Tópico', 'level': 2}},
+                {
+                    'tipo': 'question',
+                    'dados': {
+                        'enunciado': 'Qual?',
+                        'modo': 'multipla_escolha',
+                        'alternativas': [{'texto': 'a'}, {'texto': 'b'}],
+                        'correta': 1,
+                    },
+                },
+            ],
+        )
+        self.como(self.prof)
+        texto = self.client.get(f'/api/atividades/{atividade.id}/exportar/').content.decode()
+        self.assertIn('## Tópico', texto)
+        self.assertIn('- (x) b', texto)

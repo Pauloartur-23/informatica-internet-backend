@@ -14,7 +14,7 @@ def raw_storage():
     Com USE_CLOUDINARY=true e CLOUDINARY_RAW_ENABLED=true, usa o Cloudinary.
     """
     if _cloudinary_enabled() and getattr(settings, "CLOUDINARY_RAW_ENABLED", False):
-        from cloudinary_storage.storage import RawMediaCloudinaryStorage
+        from cloudinary_storage.storage import RawMediaCloudinaryStorage  # noqa: PLC0415 (só carrega com Cloudinary ligado)
 
         return RawMediaCloudinaryStorage()
     return DatabaseStorage()
@@ -23,7 +23,7 @@ def raw_storage():
 def video_storage():
     """Storage para vídeos: banco de dados, ou Cloudinary com USE_CLOUDINARY=true."""
     if _cloudinary_enabled():
-        from cloudinary_storage.storage import VideoMediaCloudinaryStorage
+        from cloudinary_storage.storage import VideoMediaCloudinaryStorage  # noqa: PLC0415 (só carrega com Cloudinary ligado)
 
         return VideoMediaCloudinaryStorage()
     return DatabaseStorage()

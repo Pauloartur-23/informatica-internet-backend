@@ -1,7 +1,7 @@
 import random
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
+from core.exportar import bloco_para_markdown
 from core.gabarito import corrigir, tem_questao_manual
 from core.models import Atividade, Bloco, Entrega, Matricula
 from core.permissions import exigir_professor, turma_do_membro
@@ -231,9 +232,15 @@ class AtividadeViewSet(ModelViewSet):
         if atividade.embaralhar:
             ordem = list(atividade.blocos.filter(tipo='question').values_list('id', flat=True))
             random.shuffle(ordem)
-        entrega = Entrega.objects.create(
-            atividade=atividade, aluno=request.user, tentativa=feitas + 1, ordem_questoes=ordem
-        )
+        try:
+            with transaction.atomic():
+                entrega = Entrega.objects.create(
+                    atividade=atividade, aluno=request.user, tentativa=feitas + 1, ordem_questoes=ordem
+                )
+        except IntegrityError:
+            # Dois cliques ao mesmo tempo: a outra requisição já criou a tentativa, devolve ela.
+            entrega = atividade.entregas.filter(aluno=request.user, tentativa=feitas + 1).first()
+            return Response(EntregaSerializer(entrega).data)
         return Response(EntregaSerializer(entrega).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(summary='Minhas entregas nesta atividade', responses={200: EntregaSerializer(many=True)})
@@ -291,41 +298,7 @@ class AtividadeViewSet(ModelViewSet):
         md.append('')
 
         for bloco in atividade.blocos.all().order_by('ordem'):
-            dados = bloco.dados or {}
-            tipo = bloco.tipo
-            if tipo == 'text':
-                md.extend([dados.get('content', ''), ''])
-            elif tipo == 'heading':
-                level = dados.get('level', 2)
-                md.extend([f'{"#" * level} {dados.get("content", "")}', ''])
-            elif tipo == 'markdown':
-                md.extend([dados.get('content', ''), ''])
-            elif tipo == 'code':
-                lang = dados.get('language', '')
-                md.extend([f'```{lang}', dados.get('content', ''), '```', ''])
-            elif tipo == 'list':
-                marker = dados.get('ordered', False)
-                for idx, item in enumerate(dados.get('items', [])):
-                    md.append(f'{idx + 1}. {item}' if marker else f'- {item}')
-                md.append('')
-            elif tipo == 'quote':
-                md.extend([f'> {dados.get("content", "")}', ''])
-            elif tipo == 'question':
-                modo = dados.get('modo', 'discursiva')
-                md.extend([f'### Questão: {dados.get("enunciado", "")}'])
-                if modo == 'multipla_escolha':
-                    for ai, alt in enumerate(dados.get('alternativas', [])):
-                        marca = '(x)' if ai == dados.get('correta') else '( )'
-                        md.append(f'- {marca} {alt.get("texto", "")}')
-                elif modo == 'verdadeiro_falso':
-                    md.append(f'Resposta: {"Verdadeiro" if dados.get("respostaVf") else "Falso"}')
-                elif modo == 'programacao':
-                    md.extend([f'```{dados.get("linguagem", "")}', dados.get('codigoEsperado', ''), '```'])
-                md.append('')
-            elif tipo == 'divider':
-                md.extend(['---', ''])
-            else:
-                md.append('')
+            md.extend(bloco_para_markdown(bloco.tipo, bloco.dados or {}))
 
         return HttpResponse('\n'.join(md).strip(), content_type='text/markdown; charset=utf-8')
 
@@ -486,6 +459,10 @@ class EntregaViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.
         exigir_professor(request.user, entrega.atividade.turma)
         dados = CorrecaoSerializer(data=request.data)
         dados.is_valid(raise_exception=True)
+        nota = dados.validated_data.get('nota')
+        teto = entrega.atividade.pontos
+        if nota is not None and teto is not None and nota > teto:
+            raise ValidationError({'nota': f'A nota máxima desta atividade é {teto}.'})
         if 'nota' in dados.validated_data:
             entrega.nota = dados.validated_data['nota']
         if 'comentario' in dados.validated_data:

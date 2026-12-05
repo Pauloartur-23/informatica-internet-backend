@@ -108,6 +108,6 @@ class EntregaProfessorSerializer(ModelSerializer):
 
 
 class CorrecaoSerializer(serializers.Serializer):
-    nota = serializers.DecimalField(max_digits=6, decimal_places=2, required=False, allow_null=True)
+    nota = serializers.DecimalField(max_digits=6, decimal_places=2, required=False, allow_null=True, min_value=0)
     comentario = serializers.CharField(required=False, allow_blank=True)
     correcao = serializers.DictField(required=False)
