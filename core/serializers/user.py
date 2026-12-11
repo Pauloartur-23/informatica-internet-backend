@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
@@ -19,10 +20,17 @@ class MembroSerializer(ModelSerializer):
 
 class UserRegistrationSerializer(ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
+    aceito_termos = serializers.BooleanField(write_only=True)
 
     class Meta:
         model = User
-        fields = ['id', 'email', 'name', 'password']
+        fields = ['id', 'email', 'name', 'password', 'aceito_termos']
+
+    def validate_aceito_termos(self, valor):
+        if not valor:
+            raise serializers.ValidationError('Aceite os Termos de uso e a Política de privacidade para criar a conta.')
+        return valor
 
     def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
+        validated_data.pop('aceito_termos')
+        return User.objects.create_user(**validated_data, termos_aceitos_em=timezone.now())

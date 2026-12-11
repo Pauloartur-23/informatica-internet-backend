@@ -76,3 +76,22 @@ class GoogleTests(APITestCase):
         self.assertFalse(segunda.data['novo'])
         self.assertEqual(User.objects.filter(email__iexact='bia@gmail.com').count(), 1)
         self.assertFalse(User.objects.get(email__iexact='bia@gmail.com').has_usable_password())
+        self.assertIsNotNone(User.objects.get(email__iexact='bia@gmail.com').termos_aceitos_em)
+
+
+class RegistroTests(APITestCase):
+    dados = {'email': 'caio@exemplo.com', 'name': 'Caio', 'password': 'senha-boa-123'}
+
+    def test_sem_aceitar_os_termos_nao_cria(self):
+        resp = self.client.post('/api/registro/', {**self.dados, 'aceito_termos': False}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('aceito_termos', resp.data)
+        resp = self.client.post('/api/registro/', self.dados, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(User.objects.filter(email='caio@exemplo.com').exists())
+
+    def test_aceitando_guarda_a_data(self):
+        resp = self.client.post('/api/registro/', {**self.dados, 'aceito_termos': True}, format='json')
+        self.assertEqual(resp.status_code, 201)
+        self.assertNotIn('aceito_termos', resp.data)
+        self.assertIsNotNone(User.objects.get(email='caio@exemplo.com').termos_aceitos_em)

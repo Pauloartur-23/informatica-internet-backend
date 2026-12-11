@@ -20,6 +20,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.types import OpenApiTypes
@@ -88,7 +89,13 @@ class GoogleLoginView(APIView):
         user = User.objects.filter(email__iexact=email).first()
         criado = user is None
         if criado:
-            user = User.objects.create_user(email=email, password=None, name=dados.get('name') or email.split('@')[0])
+            # Entrar com o Google pela primeira vez cria a conta; a tela avisa que isso aceita os termos
+            user = User.objects.create_user(
+                email=email,
+                password=None,
+                name=dados.get('name') or email.split('@')[0],
+                termos_aceitos_em=timezone.now(),
+            )
         if not user.is_active:
             return Response({'detail': 'Esta conta está desativada.'}, status=status.HTTP_403_FORBIDDEN)
         return Response({**tokens_para(user), 'novo': criado})

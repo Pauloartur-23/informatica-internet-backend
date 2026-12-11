@@ -51,6 +51,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         help_text=_('Indica que este usuário pode acessar o Admin.'),
     )
 
+    termos_aceitos_em = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name=_('Termos aceitos em'),
+        help_text=_('Quando a pessoa aceitou os Termos de uso e a Política de privacidade.'),
+    )
+
     objects = UserManager()
 
     USERNAME_FIELD = 'email'
