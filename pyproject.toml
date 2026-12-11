@@ -1,7 +1,7 @@
 [project]
-name = "livraria"
+name = "sala-de-aula"
 version = "1.0.0"
-description = "Uma API REST de uma livraria feita com Django e Django REST Framework."
+description = "API de uma sala de aula virtual: turmas, atividades, provas e entregas."
 authors = [{ name = "Marco André Mendes", email = "marcoandre@gmail.com" }]
 dependencies = [
   'dj-database-url>=2.1.0',
@@ -61,12 +61,16 @@ without-hashes = "true"
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ['migrations', '__init__.py', 'manage.py']
+extend-exclude = ['migrations', '__init__.py', 'manage.py', 'scripts']
 
 [tool.ruff.lint]
 preview = true
 select = ['I', 'F', 'E', 'W', 'PL', 'PT']
 ignore = ["PLR6301"]
+
+[tool.ruff.lint.per-file-ignores]
+# Testes usam o TestCase do Django (assertEqual etc.).
+"**/tests/**" = ["PT009"]
 
 [tool.ruff.format]
 preview = true

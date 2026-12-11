@@ -11,10 +11,11 @@ class ArquivoSerializer(ModelSerializer):
 
     class Meta:
         model = Arquivo
-        fields = ['id', 'atividade', 'nome', 'tipo_arquivo', 'tamanho', 'criado_em', 'url']
+        fields = ['id', 'atividade', 'entrega', 'arquivo', 'nome', 'tipo_arquivo', 'tamanho', 'criado_em', 'url']
         read_only_fields = ['id', 'nome', 'tipo_arquivo', 'tamanho', 'criado_em', 'url']
+        extra_kwargs = {'arquivo': {'write_only': True}}
 
-    def get_url(self, obj):
+    def get_url(self, obj) -> str | None:
         request = self.context.get('request')
         if not obj.arquivo:
             return None

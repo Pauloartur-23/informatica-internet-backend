@@ -1,63 +1,74 @@
 from django.db.models import Q
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework.generics import ListAPIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from core.models import Atividade
-from core.serializers import AtividadeSerializer
+from core.models import Matricula, Turma
+from core.serializers import TurmaSerializer
+
+from .atividade import atividades_visiveis
+
+TAMANHO_MINIMO_BUSCA = 2
 
 
 @extend_schema(
-    summary="Buscar atividades",
-    description=(
-        "Busca por título, descrição, tags e conteúdo. Filtros opcionais: "
-        "disciplina, dificuldade, ano."
-    ),
-    parameters=[
-        OpenApiParameter('q', str),
-        OpenApiParameter('disciplina', str),
-        OpenApiParameter('dificuldade', str),
-        OpenApiParameter('ano', int),
-    ],
+    summary='Buscar nas minhas turmas',
+    description='Busca turmas e atividades (título, descrição, tags e tópico) nas turmas de que você participa.',
+    parameters=[OpenApiParameter('q', str), OpenApiParameter('turma', int), OpenApiParameter('tipo', str)],
+    responses={200: OpenApiTypes.OBJECT},
 )
-class BuscaView(ListAPIView):
-    serializer_class = AtividadeSerializer
-    permission_classes = [AllowAny]
+class BuscaView(APIView):
+    permission_classes = [IsAuthenticated]
 
-    def get_queryset(self):
-        qs = (
-            Atividade.objects.select_related('ano', 'disciplina', 'autor')
-            .prefetch_related('blocos')
-            .all()
+    def get(self, request):
+        termo = request.query_params.get('q', '').strip()
+        if len(termo) < TAMANHO_MINIMO_BUSCA:
+            return Response({'turmas': [], 'atividades': []})
+
+        turmas = (
+            Turma.objects
+            .filter(matriculas__usuario=request.user)
+            .filter(Q(nome__icontains=termo) | Q(materia__icontains=termo) | Q(descricao__icontains=termo))
+            .distinct()[:10]
         )
 
-        termo = self.request.query_params.get('q', '').strip()
-        if len(termo) >= 2:
-            qs = qs.filter(
+        atividades = (
+            atividades_visiveis(request.user)
+            .filter(
                 Q(titulo__icontains=termo)
                 | Q(descricao__icontains=termo)
+                | Q(topico__icontains=termo)
                 | Q(tags__icontains=termo)
-                | Q(blocos__dados__icontains=termo)
-            ).distinct()
-
-        disciplina = self.request.query_params.get('disciplina')
-        if disciplina:
-            qs = qs.filter(disciplina__slug=disciplina)
-
-        dificuldade = self.request.query_params.get('dificuldade')
-        if dificuldade:
-            qs = qs.filter(dificuldade=dificuldade)
-
-        ano = self.request.query_params.get('ano')
-        if ano:
-            qs = qs.filter(ano_id=ano)
-
-        return qs.order_by('-fixada', '-atualizado_em')
-
-    def list(self, request, *args, **kwargs):
-        queryset = self.filter_queryset(self.get_queryset())
-        serializer = AtividadeSerializer(
-            queryset, many=True, context={'request': request}
+            )
+            .select_related('turma')
         )
-        return Response(serializer.data)
+        turma = request.query_params.get('turma')
+        if turma:
+            atividades = atividades.filter(turma_id=turma)
+        tipo = request.query_params.get('tipo')
+        if tipo:
+            atividades = atividades.filter(tipo=tipo)
+
+        professor_em = set(
+            Matricula.objects.filter(usuario=request.user, papel=Matricula.Papel.PROFESSOR).values_list(
+                'turma_id', flat=True
+            )
+        )
+        return Response({
+            'turmas': TurmaSerializer(turmas, many=True, context={'request': request}).data,
+            'atividades': [
+                {
+                    'id': a.id,
+                    'titulo': a.titulo,
+                    'descricao': a.descricao,
+                    'tipo': a.tipo,
+                    'status': a.status if a.turma_id in professor_em else None,
+                    'prazo': a.prazo,
+                    'turma': a.turma_id,
+                    'turma_nome': a.turma.nome,
+                }
+                for a in atividades.order_by('-criado_em')[:30]
+            ],
+        })

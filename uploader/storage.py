@@ -19,7 +19,7 @@ class DatabaseStorage(Storage):
         return str(name).replace('\\', '/').lstrip('/')
 
     def _model(self):
-        from uploader.models import StoredFile
+        from uploader.models import StoredFile  # noqa: PLC0415 (evita import circular)
 
         return StoredFile
 
