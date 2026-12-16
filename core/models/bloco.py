@@ -31,6 +31,7 @@ class Bloco(models.Model):
         DOWNLOAD = 'file', 'Download'
         ACORDEAO = 'accordion', 'Acordeão'
         DIVISOR = 'divider', 'Divisor'
+        PDF = 'pdf', 'PDF'
         QUESTAO = 'question', 'Questão'
 
     atividade = models.ForeignKey(Atividade, on_delete=models.CASCADE, related_name='blocos')
