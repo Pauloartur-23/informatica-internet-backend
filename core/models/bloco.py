@@ -32,6 +32,13 @@ class Bloco(models.Model):
         ACORDEAO = 'accordion', 'Acordeão'
         DIVISOR = 'divider', 'Divisor'
         PDF = 'pdf', 'PDF'
+        AUDIO = 'audio', 'Áudio'
+        IMAGEM_TEXTO = 'image_text', 'Imagem e texto'
+        CARTOES = 'flashcards', 'Cartões de estudo'
+        LINHA_TEMPO = 'timeline', 'Linha do tempo'
+        GLOSSARIO = 'glossary', 'Glossário'
+        COMPARACAO = 'compare', 'Comparação'
+        BOTAO = 'button', 'Botão'
         QUESTAO = 'question', 'Questão'
 
     atividade = models.ForeignKey(Atividade, on_delete=models.CASCADE, related_name='blocos')
