@@ -29,6 +29,8 @@ class Entrega(models.Model):
     texto = models.TextField(blank=True)
     links = models.JSONField(default=list, blank=True)
     ordem_questoes = models.JSONField(default=list, blank=True)
+    # Quando a prova sorteia questões, ordem_questoes guarda só as que este aluno recebeu
+    questoes_sorteadas = models.BooleanField(default=False)
 
     nota_automatica = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     nota = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)

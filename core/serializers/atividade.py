@@ -32,10 +32,16 @@ class BlocoNestedSerializer(ModelSerializer):
         return data
 
 
-def blocos_para(atividade, *, mostrar_gabarito, ordem=None, context=None):
-    """Serializa os blocos na ordem certa (embaralhada para a prova de um aluno, se houver)."""
+def blocos_para(atividade, *, mostrar_gabarito, ordem=None, context=None, so_ordem=False):
+    """
+    Serializa os blocos na ordem certa (embaralhada para a prova de um aluno, se houver).
+    Com `so_ordem`, ficam só as questões listadas em `ordem` (prova com questões sorteadas).
+    """
     blocos = list(atividade.blocos.all())
     blocos.sort(key=lambda b: b.ordem)
+    if so_ordem and ordem:
+        recebidas = set(ordem)
+        blocos = [b for b in blocos if b.tipo != 'question' or b.id in recebidas]
     if ordem:
         posicao = {bloco_id: i for i, bloco_id in enumerate(ordem)}
         questoes = [b for b in blocos if b.tipo == 'question']
@@ -77,6 +83,8 @@ class AtividadeSerializer(ModelSerializer):
             'tempo_limite',
             'tentativas',
             'embaralhar',
+            'sortear',
+            'periodo',
             'mostrar_resultado',
             'resultado_liberado',
             'total_questoes',
@@ -87,7 +95,17 @@ class AtividadeSerializer(ModelSerializer):
         read_only_fields = ['id', 'autor', 'resultado_liberado', 'criado_em', 'atualizado_em']
 
     def get_total_questoes(self, obj) -> int:
-        return sum(1 for b in obj.blocos.all() if b.tipo == 'question')
+        total = sum(1 for b in obj.blocos.all() if b.tipo == 'question')
+        # Com sorteio, cada aluno responde só `sortear` questões.
+        return min(total, obj.sortear) if obj.sortear else total
+
+    def validate(self, attrs):
+        attrs = self._validar_basico(attrs)
+        periodo = attrs.get('periodo')
+        turma = attrs.get('turma', getattr(self.instance, 'turma', None))
+        if periodo and turma and periodo.turma_id != turma.id:
+            raise serializers.ValidationError({'periodo': 'Esse período é de outra turma.'})
+        return attrs
 
     def validate_turma(self, turma):
         request = self.context.get('request')
@@ -97,7 +115,7 @@ class AtividadeSerializer(ModelSerializer):
             raise serializers.ValidationError('Não é possível mover a atividade para outra turma.')
         return turma
 
-    def validate(self, attrs):
+    def _validar_basico(self, attrs):
         fixada = attrs.get('fixada', getattr(self.instance, 'fixada', False))
         status = attrs.get('status', getattr(self.instance, 'status', None))
         if fixada and status != Atividade.Status.PUBLICADA:
@@ -115,7 +133,11 @@ class AtividadeSerializer(ModelSerializer):
             data['blocos'] = []
         else:
             data['blocos'] = blocos_para(
-                instance, mostrar_gabarito=mostrar, ordem=self.context.get('ordem'), context=self.context
+                instance,
+                mostrar_gabarito=mostrar,
+                ordem=self.context.get('ordem'),
+                context=self.context,
+                so_ordem=self.context.get('so_ordem', False),
             )
         return data
 

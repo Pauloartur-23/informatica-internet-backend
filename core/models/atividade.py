@@ -59,6 +59,11 @@ class Atividade(models.Model):
         max_length=12, choices=Resultado.choices, default=Resultado.APOS_PRAZO, verbose_name=_('Mostrar resultado')
     )
     resultado_liberado = models.BooleanField(default=False)
+    # Quantas questões cada aluno recebe, sorteadas entre as da prova (vazio = todas)
+    sortear = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name=_('Questões sorteadas por aluno'))
+    periodo = models.ForeignKey(
+        'core.Periodo', on_delete=models.SET_NULL, null=True, blank=True, related_name='atividades', verbose_name=_('Período')
+    )
 
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)

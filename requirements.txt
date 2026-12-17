@@ -37,6 +37,7 @@ psycopg2-binary==2.9.12
 pydotplus==2.0.2
 pyjwt==2.13.0
 pyparsing==3.3.2
+pypdf==7.4.0
 python-discovery==1.4.2
 python-dotenv==1.2.2
 python-magic==0.4.27; sys_platform == "linux"

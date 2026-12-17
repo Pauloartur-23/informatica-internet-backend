@@ -9,3 +9,4 @@ from .atividade import AtividadeViewSet, EntregaViewSet
 from .arquivo import ArquivoViewSet
 from .busca import BuscaView
 from .acesso import EsqueciSenhaView, GoogleLoginView, RedefinirSenhaView
+from .banco import BancoViewSet, BoletimView, QuestaoViewSet

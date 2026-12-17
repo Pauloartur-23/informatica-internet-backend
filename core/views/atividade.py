@@ -46,10 +46,19 @@ def atividades_visiveis(user):
     )
 
 
+def blocos_da_entrega(entrega):
+    """Blocos que valem para esta entrega: na prova com sorteio, só as questões que o aluno recebeu."""
+    blocos = list(entrega.atividade.blocos.all())
+    if entrega.questoes_sorteadas:
+        recebidas = set(entrega.ordem_questoes or [])
+        blocos = [b for b in blocos if b.tipo != 'question' or b.id in recebidas]
+    return blocos
+
+
 def finalizar_entrega(entrega):
     """Envia a entrega e aplica a correção automática das questões objetivas."""
     atividade = entrega.atividade
-    blocos = list(atividade.blocos.all())
+    blocos = blocos_da_entrega(entrega)
     nota, total, correcao = corrigir(blocos, entrega.respostas)
     entrega.status = Entrega.Status.ENVIADA
     entrega.enviada_em = timezone.now()
@@ -95,6 +104,7 @@ class AtividadeViewSet(ModelViewSet):
             ctx['ocultar_blocos'] = True
             return ctx
         ctx['ordem'] = entrega.ordem_questoes
+        ctx['so_ordem'] = entrega.questoes_sorteadas
         if entrega.status != Entrega.Status.EM_ANDAMENTO and atividade.resultado_visivel():
             ctx['mostrar_gabarito'] = True
         return ctx
@@ -229,13 +239,23 @@ class AtividadeViewSet(ModelViewSet):
             raise ValidationError('Você já usou todas as tentativas.')
 
         ordem = []
-        if atividade.embaralhar:
-            ordem = list(atividade.blocos.filter(tipo='question').values_list('id', flat=True))
+        sorteadas = False
+        questoes = list(atividade.blocos.filter(tipo='question').values_list('id', flat=True))
+        if atividade.sortear and atividade.sortear < len(questoes):
+            # Cada aluno recebe um conjunto diferente de questões, já em ordem aleatória.
+            ordem = random.sample(questoes, atividade.sortear)
+            sorteadas = True
+        elif atividade.embaralhar:
+            ordem = questoes
             random.shuffle(ordem)
         try:
             with transaction.atomic():
                 entrega = Entrega.objects.create(
-                    atividade=atividade, aluno=request.user, tentativa=feitas + 1, ordem_questoes=ordem
+                    atividade=atividade,
+                    aluno=request.user,
+                    tentativa=feitas + 1,
+                    ordem_questoes=ordem,
+                    questoes_sorteadas=sorteadas,
                 )
         except IntegrityError:
             # Dois cliques ao mesmo tempo: a outra requisição já criou a tentativa, devolve ela.

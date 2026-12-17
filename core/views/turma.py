@@ -10,6 +10,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from core.models import Aviso, Matricula, Turma
 from core.models.turma import gerar_codigo
+from core.notas import config_turma, notas_da_turma, salvar_periodos
 from core.permissions import exigir_professor
 from core.serializers import AvisoSerializer, EntrarTurmaSerializer, MatriculaSerializer, TurmaSerializer
 
@@ -137,3 +138,53 @@ class AvisoViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, GenericVie
             turma__matriculas__usuario=self.request.user,
             turma__matriculas__papel=Matricula.Papel.PROFESSOR,
         )
+
+
+class NotasMixin:
+    """Ações de notas da turma (somadas ao TurmaViewSet)."""
+
+    @extend_schema(summary='Notas da turma: todos os alunos (professor) ou as suas (aluno)')
+    @action(detail=True, methods=['get'])
+    def notas(self, request, pk=None):
+        turma = self.get_object()
+        if turma.eh_professor(request.user):
+            return Response(notas_da_turma(turma))
+        return Response(notas_da_turma(turma, aluno=request.user))
+
+    @extend_schema(summary='Períodos da turma (bimestres, trimestres...) e como a média é calculada')
+    @action(detail=True, methods=['get', 'put'])
+    def periodos(self, request, pk=None):
+        turma = self.get_object()
+        if request.method == 'GET':
+            return Response(config_turma(turma, list(turma.periodos.all())))
+        exigir_professor(request.user, turma)
+        dados = request.data or {}
+        lista = dados.get('periodos', [])
+        if not isinstance(lista, list) or len(lista) > 12:
+            raise ValidationError({'periodos': 'Envie uma lista com até 12 períodos.'})
+        from decimal import Decimal, InvalidOperation
+
+        with transaction.atomic():
+            for campo in ('nota_maxima', 'media_aprovacao'):
+                if campo in dados:
+                    try:
+                        valor = Decimal(str(dados[campo]))
+                    except (InvalidOperation, ValueError):
+                        raise ValidationError({campo: 'Informe um número.'}) from None
+                    if valor < 0:
+                        raise ValidationError({campo: 'Informe um número positivo.'})
+                    setattr(turma, campo, valor)
+            if dados.get('calculo_notas') in Turma.Calculo.values:
+                turma.calculo_notas = dados['calculo_notas']
+            if turma.media_aprovacao > turma.nota_maxima:
+                raise ValidationError({'media_aprovacao': 'A média para aprovar não pode passar da nota máxima.'})
+            turma.save()
+            try:
+                periodos = salvar_periodos(turma, lista)
+            except (InvalidOperation, ValueError, TypeError):
+                raise ValidationError({'periodos': 'Confira os pesos e as datas.'}) from None
+        return Response(config_turma(turma, periodos))
+
+
+TurmaViewSet.notas = NotasMixin.notas
+TurmaViewSet.periodos = NotasMixin.periodos

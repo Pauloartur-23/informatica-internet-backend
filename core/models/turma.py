@@ -32,6 +32,16 @@ class Turma(models.Model):
     codigo = models.CharField(max_length=7, unique=True, editable=False, verbose_name=_('Código de entrada'))
     aceita_novos = models.BooleanField(default=True, verbose_name=_('Aceita novos alunos pelo código'))
     arquivada = models.BooleanField(default=False)
+
+    # Notas: como a média é calculada e quanto o aluno precisa para passar
+    class Calculo(models.TextChoices):
+        MEDIA_PONDERADA = 'media_ponderada', 'Média ponderada pelos pesos dos períodos'
+        MEDIA_SIMPLES = 'media_simples', 'Média simples dos períodos'
+        SOMA = 'soma', 'Soma das notas dos períodos'
+
+    calculo_notas = models.CharField(max_length=16, choices=Calculo.choices, default=Calculo.MEDIA_PONDERADA)
+    nota_maxima = models.DecimalField(max_digits=6, decimal_places=2, default=10, verbose_name=_('Nota máxima'))
+    media_aprovacao = models.DecimalField(max_digits=6, decimal_places=2, default=6, verbose_name=_('Média para aprovar'))
     dono = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -103,3 +113,22 @@ class Aviso(models.Model):
 
     def __str__(self):
         return self.texto[:60]
+
+
+class Periodo(models.Model):
+    """Divisão do ano da turma (bimestre, trimestre, semestre...), com peso na média final."""
+
+    turma = models.ForeignKey(Turma, on_delete=models.CASCADE, related_name='periodos')
+    nome = models.CharField(max_length=60)
+    ordem = models.PositiveSmallIntegerField(default=0)
+    inicio = models.DateField(null=True, blank=True)
+    fim = models.DateField(null=True, blank=True)
+    peso = models.DecimalField(max_digits=6, decimal_places=2, default=1)
+
+    class Meta:
+        ordering = ['ordem', 'id']
+        verbose_name = 'Período'
+        verbose_name_plural = 'Períodos'
+
+    def __str__(self):
+        return f'{self.turma.nome} · {self.nome}'

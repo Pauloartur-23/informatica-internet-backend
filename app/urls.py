@@ -9,6 +9,9 @@ from rest_framework.routers import DefaultRouter
 
 from core.views import (
     ArquivoViewSet,
+    BancoViewSet,
+    BoletimView,
+    QuestaoViewSet,
     AtividadeViewSet,
     AvisoViewSet,
     BuscaView,
@@ -34,6 +37,8 @@ router.register(r'avisos', AvisoViewSet, basename='avisos')
 router.register(r'atividades', AtividadeViewSet, basename='atividades')
 router.register(r'entregas', EntregaViewSet, basename='entregas')
 router.register(r'arquivos', ArquivoViewSet, basename='arquivos')
+router.register(r'bancos', BancoViewSet, basename='bancos')
+router.register(r'questoes', QuestaoViewSet, basename='questoes')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -60,6 +65,7 @@ urlpatterns = [
     path('api/acesso/esqueci-senha/', EsqueciSenhaView.as_view(), name='esqueci_senha'),
     path('api/acesso/redefinir-senha/', RedefinirSenhaView.as_view(), name='redefinir_senha'),
     path('api/busca/', BuscaView.as_view(), name='busca'),
+    path('api/boletim/', BoletimView.as_view(), name='boletim'),
     # API
     path('api/', include(router.urls)),
     path('api/media/', include(uploader_router.urls)),
