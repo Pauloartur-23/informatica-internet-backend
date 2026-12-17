@@ -16,6 +16,7 @@ from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
@@ -42,7 +43,19 @@ def _nome(u):
     return u.name or u.email.split('@')[0]
 
 
-def _mensagem(m):
+def _mensagem(m, request=None):
+    anexo = None
+    if m.anexo and not m.apagada:
+        url = m.anexo.url
+        if request is not None and url.startswith('/'):
+            url = request.build_absolute_uri(url)
+        anexo = {
+            'url': url,
+            'tipo': m.anexo_tipo,
+            'nome': m.anexo_nome,
+            'tamanho': m.anexo_tamanho,
+            'duracao': m.duracao,
+        }
     return {
         'id': m.id,
         'autor': m.autor_id,
@@ -52,7 +65,23 @@ def _mensagem(m):
         'apagada': m.apagada,
         'responde_a': m.responde_a_id,
         'criado_em': m.criado_em,
+        'anexo': anexo,
+        'reacoes': {} if m.apagada else (m.reacoes or {}),
     }
+
+
+LIMITE_ANEXO = 15 * 1024 * 1024
+ROTULO_ANEXO = {'imagem': '📷 Foto', 'audio': '🎤 Áudio'}
+REACOES = ('👍', '❤️', '😂', '😮', '😢', '🙏')
+
+
+def _tipo_anexo(arquivo):
+    tipo = (getattr(arquivo, 'content_type', '') or '').lower()
+    if tipo.startswith('image/'):
+        return 'imagem'
+    if tipo.startswith('audio/') or arquivo.name.lower().endswith(('.webm', '.ogg', '.mp3', '.m4a', '.wav')):
+        return 'audio'
+    return 'arquivo'
 
 
 def _avisar_grupo(msg):
@@ -66,7 +95,7 @@ def _avisar_grupo(msg):
         membros,
         Notificacao.Tipo.MENSAGEM,
         f'Mensagens novas no grupo de {turma.nome}',
-        f'{_nome(msg.autor)}: {msg.texto[:120]}',
+        f'{_nome(msg.autor)}: {msg.texto[:120] or ROTULO_ANEXO.get(msg.anexo_tipo, "📎 Arquivo")}',
         f'/turmas/{turma.id}/grupo',
         turma,
     )
@@ -74,15 +103,26 @@ def _avisar_grupo(msg):
 
 class NovaMensagemSerializer(serializers.Serializer):
     turma = serializers.IntegerField()
-    texto = serializers.CharField(max_length=4000, trim_whitespace=True)
+    texto = serializers.CharField(max_length=4000, trim_whitespace=True, required=False, allow_blank=True, default='')
     chamada = serializers.IntegerField(required=False, allow_null=True)
     responde_a = serializers.IntegerField(required=False, allow_null=True)
+    anexo = serializers.FileField(required=False, allow_null=True)
+    duracao = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=3600)
+
+    def validate(self, attrs):
+        if not attrs.get('texto') and not attrs.get('anexo'):
+            raise ValidationError({'texto': 'Escreva algo ou anexe um arquivo.'})
+        anexo = attrs.get('anexo')
+        if anexo and anexo.size > LIMITE_ANEXO:
+            raise ValidationError({'anexo': 'O arquivo pode ter no máximo 15 MB.'})
+        return attrs
 
 
 class ConversaViewSet(GenericViewSet):
     """`GET ?turma=ID&depois=ID` lista; `POST` envia; `DELETE {id}` apaga a própria (ou qualquer, se professor)."""
 
     permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
     queryset = Mensagem.objects.none()
 
     def list(self, request):
@@ -104,7 +144,7 @@ class ConversaViewSet(GenericViewSet):
             Notificacao.objects.filter(
                 usuario=request.user, turma=turma, tipo=Notificacao.Tipo.MENSAGEM, lida=False
             ).update(lida=True)
-        return Response([_mensagem(m) for m in itens])
+        return Response([_mensagem(m, request) for m in itens])
 
     def create(self, request):
         entrada = NovaMensagemSerializer(data=request.data)
@@ -119,12 +159,44 @@ class ConversaViewSet(GenericViewSet):
         responde = None
         if dados.get('responde_a'):
             responde = Mensagem.objects.filter(pk=dados['responde_a'], turma=turma).first()
+        anexo = dados.get('anexo')
+        extras = {}
+        if anexo:
+            extras = {
+                'anexo': anexo,
+                'anexo_tipo': _tipo_anexo(anexo),
+                'anexo_nome': anexo.name[:200],
+                'anexo_tamanho': anexo.size or 0,
+                'duracao': dados.get('duracao'),
+            }
         msg = Mensagem.objects.create(
-            turma=turma, chamada=chamada, autor=request.user, texto=dados['texto'], responde_a=responde
+            turma=turma,
+            chamada=chamada,
+            autor=request.user,
+            texto=dados.get('texto', ''),
+            responde_a=responde,
+            **extras,
         )
         if chamada is None:
             _avisar_grupo(msg)
-        return Response(_mensagem(msg), status=status.HTTP_201_CREATED)
+        return Response(_mensagem(msg, request), status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def reagir(self, request, pk=None):
+        """Liga ou desliga uma reação da pessoa na mensagem (uma reação por pessoa, como no WhatsApp)."""
+        msg = Mensagem.objects.filter(pk=pk, apagada=False).select_related('turma').first()
+        if msg is None or msg.turma.papel_de(request.user) is None:
+            raise NotFound()
+        emoji = request.data.get('emoji')
+        if emoji not in REACOES:
+            raise ValidationError({'emoji': 'Reação inválida.'})
+        reacoes = {k: [u for u in v if u != request.user.id] for k, v in (msg.reacoes or {}).items()}
+        tinha = request.user.id in (msg.reacoes or {}).get(emoji, [])
+        if not tinha:
+            reacoes.setdefault(emoji, []).append(request.user.id)
+        msg.reacoes = {k: v for k, v in reacoes.items() if v}
+        msg.save(update_fields=['reacoes'])
+        return Response(_mensagem(msg, request))
 
     def destroy(self, request, pk=None):
         msg = Mensagem.objects.filter(pk=pk).select_related('turma').first()
@@ -335,7 +407,7 @@ class ChamadaViewSet(GenericViewSet):
                 for uid, p in presentes.items()
             ],
             'sinais': [{'id': s['id'], 'de': s['de_id'], 'tipo': s['tipo'], 'dados': s['dados']} for s in recebidos],
-            'mensagens': [_mensagem(m) for m in msgs],
+            'mensagens': [_mensagem(m, request) for m in msgs],
         })
 
     @action(detail=True, methods=['post'])

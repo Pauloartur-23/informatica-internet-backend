@@ -104,6 +104,49 @@ class TurmaViewSet(ModelViewSet):
         matriculas = turma.matriculas.select_related('usuario')
         return Response(MatriculaSerializer(matriculas, many=True).data)
 
+    @extend_schema(summary='Resumo de uma pessoa na turma (cartão de perfil)')
+    @action(detail=True, methods=['get'], url_path=r'pessoas/(?P<usuario_id>\d+)/resumo')
+    def resumo_pessoa(self, request, pk=None, usuario_id=None):
+        """Dados básicos de quem está na turma. Números de entregas só para o professor (ou a própria pessoa)."""
+        from core.models import Atividade, Entrega, Mensagem  # noqa: PLC0415
+
+        turma = self.get_object()
+        matricula = turma.matriculas.select_related('usuario').filter(usuario_id=usuario_id).first()
+        if matricula is None:
+            raise ValidationError('Essa pessoa não está na turma.')
+        u = matricula.usuario
+        sou_professor = turma.eh_professor(request.user)
+        eu = u.id == request.user.id
+        dados = {
+            'id': u.id,
+            'nome': u.name or u.email.split('@')[0],
+            'email': u.email if (sou_professor or eu or matricula.papel == Matricula.Papel.PROFESSOR) else '',
+            'foto': u.foto,
+            'capa': u.capa,
+            'bio': u.bio,
+            'papel': matricula.papel,
+            'dono': u.id == turma.dono_id,
+            'entrou_em': matricula.criado_em,
+            'mensagens': Mensagem.objects.filter(turma=turma, autor=u, chamada=None, apagada=False).count(),
+            'numeros': None,
+        }
+        if matricula.papel == Matricula.Papel.ALUNO and (sou_professor or eu):
+            avaliaveis = Atividade.objects.filter(turma=turma, status=Atividade.Status.PUBLICADA).exclude(
+                tipo=Atividade.Tipo.MATERIAL
+            )
+            entregas = Entrega.objects.filter(atividade__in=avaliaveis, aluno=u)
+            entregas = entregas.exclude(status=Entrega.Status.EM_ANDAMENTO)
+            feitas = entregas.values('atividade').distinct().count()
+            notas = [float(e.nota) for e in entregas if e.nota is not None]
+            dados['numeros'] = {
+                'atividades': avaliaveis.count(),
+                'entregues': feitas,
+                'media': round(sum(notas) / len(notas), 1) if notas else None,
+                'atrasadas': sum(1 for e in entregas if e.atrasada),
+                'anuladas': entregas.filter(anulada=True).count(),
+            }
+        return Response(dados)
+
     @extend_schema(summary='Remover alguém da turma ou mudar o papel')
     @action(detail=True, methods=['post'], url_path=r'pessoas/(?P<usuario_id>\d+)')
     def gerenciar_pessoa(self, request, pk=None, usuario_id=None):

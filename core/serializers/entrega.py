@@ -34,6 +34,8 @@ class EntregaSerializer(ModelSerializer):
             'enviada_em',
             'termina_em',
             'atrasada',
+            'saidas',
+            'anulada',
             'atualizado_em',
         ]
         read_only_fields = [
@@ -41,6 +43,8 @@ class EntregaSerializer(ModelSerializer):
             'atividade',
             'tentativa',
             'status',
+            'saidas',
+            'anulada',
             'nota',
             'nota_automatica',
             'correcao',
@@ -102,6 +106,8 @@ class EntregaProfessorSerializer(ModelSerializer):
             'enviada_em',
             'termina_em',
             'atrasada',
+            'saidas',
+            'anulada',
             'atualizado_em',
         ]
         read_only_fields = fields

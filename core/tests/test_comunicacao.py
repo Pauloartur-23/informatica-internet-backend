@@ -1,7 +1,8 @@
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 
-from core.models import Chamada, Notificacao, SinalChamada
+from core.models import Atividade, Chamada, Entrega, Notificacao, SinalChamada
 
 from .test_trilhas_aovivo import Base
 
@@ -105,3 +106,55 @@ class ChamadaTests(Base):
         a = self.client.post('/api/chamadas/', {'atividade': self.tar.id}, format='json').data['id']
         b = self.client.post('/api/chamadas/', {'atividade': self.tar.id}, format='json').data['id']
         self.assertEqual(a, b)
+
+
+class ProvaSaidaTests(Base):
+    def test_segunda_saida_anula_a_prova(self):
+        prova = Atividade.objects.create(
+            turma=self.turma, autor=self.prof, tipo='prova', titulo='P1', status='publicada'
+        )
+        self.client.force_authenticate(self.aluno)
+        eid = self.client.post(f'/api/atividades/{prova.id}/iniciar/').data['id']
+        r = self.client.post(f'/api/entregas/{eid}/sair/')
+        self.assertEqual((r.data['saidas'], r.data['anulada'], r.data['status']), (1, False, 'em_andamento'))
+        r = self.client.post(f'/api/entregas/{eid}/sair/')
+        self.assertTrue(r.data['anulada'])
+        self.assertEqual(r.data['status'], 'devolvida')
+        self.assertEqual(Entrega.objects.get(pk=eid).nota, 0)
+        self.assertTrue(Notificacao.objects.filter(usuario=self.prof, tipo='entrega').exists())
+        # Outra pessoa não registra saída por ele
+        self.client.force_authenticate(self.outro)
+        self.assertIn(self.client.post(f'/api/entregas/{eid}/sair/').status_code, (403, 404))
+
+
+class GrupoAnexoTests(Base):
+    def test_foto_audio_e_reacao(self):
+        self.client.force_authenticate(self.aluno)
+        foto = SimpleUploadedFile('f.png', b'\x89PNG....', content_type='image/png')
+        r = self.client.post('/api/conversas/', {'turma': self.turma.id, 'anexo': foto}, format='multipart')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['anexo']['tipo'], 'imagem')
+        audio = SimpleUploadedFile('a.webm', b'....', content_type='audio/webm')
+        r = self.client.post(
+            '/api/conversas/', {'turma': self.turma.id, 'anexo': audio, 'duracao': 3.5}, format='multipart'
+        )
+        self.assertEqual(r.data['anexo']['tipo'], 'audio')
+        self.assertEqual(r.data['anexo']['duracao'], 3.5)
+        self.assertEqual(self.client.post('/api/conversas/', {'turma': self.turma.id}, format='json').status_code, 400)
+        mid = r.data['id']
+        self.client.force_authenticate(self.outro)
+        r = self.client.post(f'/api/conversas/{mid}/reagir/', {'emoji': '👍'}, format='json')
+        self.assertEqual(r.data['reacoes'], {'👍': [self.outro.id]})
+        r = self.client.post(f'/api/conversas/{mid}/reagir/', {'emoji': '👍'}, format='json')
+        self.assertEqual(r.data['reacoes'], {})
+
+    def test_resumo_da_pessoa(self):
+        self.client.force_authenticate(self.outro)
+        r = self.client.get(f'/api/turmas/{self.turma.id}/pessoas/{self.aluno.id}/resumo/')
+        self.assertEqual(r.data['nome'], 'Ana')
+        self.assertEqual(r.data['email'], '')
+        self.assertIsNone(r.data['numeros'])
+        self.client.force_authenticate(self.prof)
+        r = self.client.get(f'/api/turmas/{self.turma.id}/pessoas/{self.aluno.id}/resumo/')
+        self.assertEqual(r.data['email'], 'a@x.com')
+        self.assertEqual(r.data['numeros']['atividades'], 1)

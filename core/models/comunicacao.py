@@ -9,6 +9,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from uploader.helpers.storage import raw_storage
+
 
 class Chamada(models.Model):
     turma = models.ForeignKey('core.Turma', on_delete=models.CASCADE, related_name='chamadas')
@@ -64,10 +66,18 @@ class Mensagem(models.Model):
     turma = models.ForeignKey('core.Turma', on_delete=models.CASCADE, related_name='mensagens')
     chamada = models.ForeignKey(Chamada, on_delete=models.CASCADE, null=True, blank=True, related_name='mensagens')
     autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='mensagens')
-    texto = models.TextField(max_length=4000)
+    texto = models.TextField(max_length=4000, blank=True)
     responde_a = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     criado_em = models.DateTimeField(auto_now_add=True)
     apagada = models.BooleanField(default=False)
+    # Anexo opcional: foto, áudio gravado no navegador ou outro arquivo
+    anexo = models.FileField(upload_to='grupo/%Y/%m/', storage=raw_storage, blank=True)
+    anexo_tipo = models.CharField(max_length=8, blank=True)  # imagem | audio | arquivo
+    anexo_nome = models.CharField(max_length=200, blank=True)
+    anexo_tamanho = models.PositiveIntegerField(default=0)
+    duracao = models.FloatField(null=True, blank=True)  # segundos, para áudio
+    # Reações: {"👍": [id, id], "❤️": [id]}
+    reacoes = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['id']

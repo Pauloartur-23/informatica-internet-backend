@@ -36,6 +36,9 @@ class Entrega(models.Model):
     nota = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     correcao = models.JSONField(default=dict, blank=True)
     comentario = models.TextField(blank=True)
+    # Prova: quantas vezes o aluno saiu da tela; na segunda a prova é anulada com nota zero.
+    saidas = models.PositiveSmallIntegerField(default=0)
+    anulada = models.BooleanField(default=False)
 
     iniciada_em = models.DateTimeField(auto_now_add=True)
     enviada_em = models.DateTimeField(null=True, blank=True)

@@ -16,6 +16,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from core.exportar import bloco_para_markdown
 from core.gabarito import corrigir, tem_questao_manual
 from core.models import Atividade, Bloco, Entrega, Matricula
+from core.notificacoes import notificar
 from core.permissions import exigir_professor, turma_do_membro
 from core.serializers import (
     AtividadeSerializer,
@@ -73,6 +74,9 @@ def finalizar_entrega(entrega):
             entrega.status = Entrega.Status.DEVOLVIDA
     entrega.save()
     return entrega
+
+
+SAIDAS_PARA_ANULAR = 2
 
 
 class AtividadeViewSet(ModelViewSet):
@@ -466,6 +470,34 @@ class EntregaViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.
             serializer.save()
         finalizar_entrega(entrega)
         entrega.refresh_from_db()
+        return Response(EntregaSerializer(entrega).data)
+
+    @extend_schema(summary='Registrar que o aluno saiu da tela da prova', responses={200: EntregaSerializer})
+    @action(detail=True, methods=['post'])
+    def sair(self, request, pk=None):
+        """1ª saída: só registra (o aluno é avisado e volta). 2ª saída: a prova é anulada e a nota fica zero."""
+        entrega = self.get_object()
+        if not self._eh_dono(entrega):
+            raise PermissionDenied('Só o aluno registra a própria saída.')
+        if entrega.status != Entrega.Status.EM_ANDAMENTO:
+            return Response(EntregaSerializer(entrega).data)
+        entrega.saidas += 1
+        if entrega.saidas >= SAIDAS_PARA_ANULAR:
+            entrega.anulada = True
+            entrega.status = Entrega.Status.DEVOLVIDA
+            entrega.nota = Decimal('0')
+            entrega.nota_automatica = Decimal('0')
+            entrega.enviada_em = timezone.now()
+            entrega.comentario = 'Prova anulada: o aluno saiu da tela da prova duas vezes.'
+            notificar(
+                [entrega.atividade.turma.dono],
+                'entrega',
+                f'{request.user.name or request.user.email} teve a prova anulada',
+                f'Saiu da tela de "{entrega.atividade.titulo}" duas vezes. A nota ficou zero.',
+                f'/turmas/{entrega.atividade.turma_id}/atividades/{entrega.atividade_id}',
+                entrega.atividade.turma,
+            )
+        entrega.save()
         return Response(EntregaSerializer(entrega).data)
 
     @extend_schema(
