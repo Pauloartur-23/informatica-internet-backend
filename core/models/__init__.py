@@ -5,3 +5,5 @@ from .bloco import Bloco
 from .arquivo import Arquivo
 from .entrega import Entrega
 from .banco import BancoQuestoes, Questao
+from .trilha import Certificado, Leitura, Trilha, TrilhaPasso
+from .aovivo import RespostaAoVivo, SessaoAoVivo

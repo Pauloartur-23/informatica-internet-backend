@@ -26,6 +26,10 @@ from core.views import (
     TurmaViewSet,
     UserRegistrationView,
     UserViewSet,
+    TrilhaViewSet,
+    LeituraViewSet,
+    VerificarCertificadoView,
+    AoVivoViewSet,
 )
 from uploader.router import router as uploader_router
 from uploader.views import serve_stored_file
@@ -41,6 +45,9 @@ router.register(r'arquivos', ArquivoViewSet, basename='arquivos')
 router.register(r'comentarios', ComentarioViewSet, basename='comentarios')
 router.register(r'bancos', BancoViewSet, basename='bancos')
 router.register(r'questoes', QuestaoViewSet, basename='questoes')
+router.register(r'trilhas', TrilhaViewSet, basename='trilhas')
+router.register(r'leituras', LeituraViewSet, basename='leituras')
+router.register(r'aovivo', AoVivoViewSet, basename='aovivo')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -68,6 +75,7 @@ urlpatterns = [
     path('api/acesso/redefinir-senha/', RedefinirSenhaView.as_view(), name='redefinir_senha'),
     path('api/busca/', BuscaView.as_view(), name='busca'),
     path('api/boletim/', BoletimView.as_view(), name='boletim'),
+    path('api/certificados/<str:codigo>/', VerificarCertificadoView.as_view(), name='verificar_certificado'),
     # API
     path('api/', include(router.urls)),
     path('api/media/', include(uploader_router.urls)),

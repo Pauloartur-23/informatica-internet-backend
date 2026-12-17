@@ -11,3 +11,5 @@ from .comentario import ComentarioViewSet
 from .busca import BuscaView
 from .acesso import EsqueciSenhaView, GoogleLoginView, RedefinirSenhaView
 from .banco import BancoViewSet, BoletimView, QuestaoViewSet
+from .trilha import LeituraViewSet, TrilhaViewSet, VerificarCertificadoView
+from .aovivo import AoVivoViewSet
