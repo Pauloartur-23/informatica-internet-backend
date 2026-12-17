@@ -8,14 +8,14 @@ from core.models import User
 class UserSerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'email', 'name']
+        fields = ['id', 'email', 'name', 'foto', 'capa', 'bio']
         read_only_fields = ['id', 'email']
 
 
 class MembroSerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'email', 'name']
+        fields = ['id', 'email', 'name', 'foto', 'capa', 'bio']
 
 
 class UserRegistrationSerializer(ModelSerializer):

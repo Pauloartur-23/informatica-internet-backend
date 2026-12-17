@@ -51,6 +51,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         help_text=_('Indica que este usuário pode acessar o Admin.'),
     )
 
+    foto = models.URLField(max_length=500, blank=True, default='', verbose_name=_('Foto de perfil'))
+    capa = models.URLField(max_length=500, blank=True, default='', verbose_name=_('Capa do perfil'))
+    bio = models.CharField(max_length=280, blank=True, default='', verbose_name=_('Sobre mim'))
+
     termos_aceitos_em = models.DateTimeField(
         null=True,
         blank=True,
