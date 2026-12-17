@@ -20,7 +20,9 @@ def concluidas(aluno, atividades):
     ids = [a.id for a in atividades]
     lidas = set(Leitura.objects.filter(aluno=aluno, atividade_id__in=ids).values_list('atividade_id', flat=True))
     enviadas = set(
-        Entrega.objects.filter(aluno=aluno, atividade_id__in=ids, status__in=FEITA).values_list('atividade_id', flat=True)
+        Entrega.objects.filter(aluno=aluno, atividade_id__in=ids, status__in=FEITA).values_list(
+            'atividade_id', flat=True
+        )
     )
     return {a.id for a in atividades if (a.id in lidas if a.tipo == Atividade.Tipo.MATERIAL else a.id in enviadas)}
 
@@ -36,8 +38,18 @@ class TrilhaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Trilha
         fields = [
-            'id', 'turma', 'titulo', 'descricao', 'capa', 'sequencial', 'certificado', 'carga_horaria',
-            'publicada', 'criado_em', 'atualizado_em', 'atividades',
+            'id',
+            'turma',
+            'titulo',
+            'descricao',
+            'capa',
+            'sequencial',
+            'certificado',
+            'carga_horaria',
+            'publicada',
+            'criado_em',
+            'atualizado_em',
+            'atividades',
         ]
         read_only_fields = ['id', 'criado_em', 'atualizado_em']
 
@@ -60,8 +72,14 @@ class TrilhaSerializer(serializers.ModelSerializer):
         atividades = [p.atividade for p in passos]
         dados['papel'] = 'professor' if professor else 'aluno'
         dados['passos'] = [
-            {'atividade': a.id, 'titulo': a.titulo, 'tipo': a.tipo, 'prazo': a.prazo, 'tempo_estimado': a.tempo_estimado,
-             'status': a.status}
+            {
+                'atividade': a.id,
+                'titulo': a.titulo,
+                'tipo': a.tipo,
+                'prazo': a.prazo,
+                'tempo_estimado': a.tempo_estimado,
+                'status': a.status,
+            }
             for a in atividades
         ]
         if professor:
@@ -78,7 +96,8 @@ class TrilhaSerializer(serializers.ModelSerializer):
                     liberado = False
             cert = Certificado.objects.filter(trilha=trilha, aluno=user).first()
             dados['progresso'] = {
-                'feitos': len(feitas), 'total': len(atividades),
+                'feitos': len(feitas),
+                'total': len(atividades),
                 'concluida': bool(atividades) and len(feitas) == len(atividades),
                 'certificado': cert.codigo if cert else None,
             }
@@ -177,7 +196,8 @@ class TrilhaViewSet(ModelViewSet):
             feitas = concluidas(m.usuario, atividades)
             linhas.append({
                 'aluno': {'id': m.usuario.id, 'nome': m.usuario.name or m.usuario.email, 'foto': m.usuario.foto},
-                'feitas': sorted(feitas), 'total': len(atividades),
+                'feitas': sorted(feitas),
+                'total': len(atividades),
             })
         return Response(linhas)
 
@@ -208,7 +228,9 @@ class LeituraViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, GenericView
         if not atividade.turma.matriculas.filter(usuario=request.user).exists() or not atividade.visivel_para_alunos:
             raise PermissionDenied('Você não tem acesso a este material.')
         leitura, criada = Leitura.objects.get_or_create(atividade=atividade, aluno=request.user)
-        return Response(LeituraSerializer(leitura).data, status=status.HTTP_201_CREATED if criada else status.HTTP_200_OK)
+        return Response(
+            LeituraSerializer(leitura).data, status=status.HTTP_201_CREATED if criada else status.HTTP_200_OK
+        )
 
     @action(detail=False, methods=['delete'])
     def desmarcar(self, request):

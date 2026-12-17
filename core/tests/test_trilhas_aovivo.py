@@ -15,14 +15,22 @@ class Base(APITestCase):
         Matricula.objects.create(turma=self.turma, usuario=self.prof, papel='professor')
         Matricula.objects.create(turma=self.turma, usuario=self.aluno, papel='aluno')
         Matricula.objects.create(turma=self.turma, usuario=self.outro, papel='aluno')
-        self.mat = Atividade.objects.create(turma=self.turma, autor=self.prof, tipo='material', titulo='Leia', status='publicada')
-        self.tar = Atividade.objects.create(turma=self.turma, autor=self.prof, tipo='tarefa', titulo='Faça', status='publicada')
+        self.mat = Atividade.objects.create(
+            turma=self.turma, autor=self.prof, tipo='material', titulo='Leia', status='publicada'
+        )
+        self.tar = Atividade.objects.create(
+            turma=self.turma, autor=self.prof, tipo='tarefa', titulo='Faça', status='publicada'
+        )
 
 
 class TrilhaTests(Base):
     def test_trilha_progresso_e_certificado(self):
         self.client.force_authenticate(self.prof)
-        r = self.client.post('/api/trilhas/', {'turma': self.turma.id, 'titulo': 'Começo', 'atividades': [self.mat.id, self.tar.id]}, format='json')
+        r = self.client.post(
+            '/api/trilhas/',
+            {'turma': self.turma.id, 'titulo': 'Começo', 'atividades': [self.mat.id, self.tar.id]},
+            format='json',
+        )
         self.assertEqual(r.status_code, 201, r.data)
         tid = r.data['id']
         self.assertEqual(len(r.data['passos']), 2)
@@ -54,7 +62,9 @@ class TrilhaTests(Base):
         outra = Turma.objects.create(nome='Outra', dono=self.prof)
         a = Atividade.objects.create(turma=outra, autor=self.prof, tipo='tarefa', titulo='Z', status='publicada')
         self.client.force_authenticate(self.prof)
-        r = self.client.post('/api/trilhas/', {'turma': self.turma.id, 'titulo': 'X', 'atividades': [a.id]}, format='json')
+        r = self.client.post(
+            '/api/trilhas/', {'turma': self.turma.id, 'titulo': 'X', 'atividades': [a.id]}, format='json'
+        )
         self.assertEqual(r.status_code, 400)
 
     def test_quem_esta_fora_nao_ve(self):
@@ -67,12 +77,29 @@ class TrilhaTests(Base):
 class AoVivoTests(Base):
     def setUp(self):
         super().setUp()
-        self.prova = Atividade.objects.create(turma=self.turma, autor=self.prof, tipo='prova', titulo='Quiz', status='rascunho')
-        Bloco.objects.create(atividade=self.prova, tipo='question', ordem=0, dados={
-            'modo': 'multipla_escolha', 'enunciado': '2+2?', 'alternativas': [{'texto': '3'}, {'texto': '4'}], 'correta': 1})
-        Bloco.objects.create(atividade=self.prova, tipo='question', ordem=1, dados={'modo': 'discursiva', 'enunciado': 'Explique'})
-        Bloco.objects.create(atividade=self.prova, tipo='question', ordem=2, dados={
-            'modo': 'verdadeiro_falso', 'enunciado': 'Céu é azul', 'respostaVf': True})
+        self.prova = Atividade.objects.create(
+            turma=self.turma, autor=self.prof, tipo='prova', titulo='Quiz', status='rascunho'
+        )
+        Bloco.objects.create(
+            atividade=self.prova,
+            tipo='question',
+            ordem=0,
+            dados={
+                'modo': 'multipla_escolha',
+                'enunciado': '2+2?',
+                'alternativas': [{'texto': '3'}, {'texto': '4'}],
+                'correta': 1,
+            },
+        )
+        Bloco.objects.create(
+            atividade=self.prova, tipo='question', ordem=1, dados={'modo': 'discursiva', 'enunciado': 'Explique'}
+        )
+        Bloco.objects.create(
+            atividade=self.prova,
+            tipo='question',
+            ordem=2,
+            dados={'modo': 'verdadeiro_falso', 'enunciado': 'Céu é azul', 'respostaVf': True},
+        )
 
     def test_fluxo_completo(self):
         self.client.force_authenticate(self.aluno)
@@ -90,8 +117,12 @@ class AoVivoTests(Base):
         r = self.client.get(f'/api/aovivo/{sid}/')
         self.assertNotIn('correta', r.data['pergunta'])
         self.assertNotIn('ranking', r.data)
-        self.assertEqual(self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 1}, format='json').status_code, 201)
-        self.assertEqual(self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 0}, format='json').status_code, 400)
+        self.assertEqual(
+            self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 1}, format='json').status_code, 201
+        )
+        self.assertEqual(
+            self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 0}, format='json').status_code, 400
+        )
         self.client.force_authenticate(self.outro)
         self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 0}, format='json')
 
@@ -106,7 +137,9 @@ class AoVivoTests(Base):
         r = self.client.get(f'/api/aovivo/{sid}/')
         self.assertTrue(r.data['minha_resposta']['correta'])
         self.assertEqual(r.data['eu']['posicao'], 1)
-        self.assertEqual(self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 1}, format='json').status_code, 400)
+        self.assertEqual(
+            self.client.post(f'/api/aovivo/{sid}/responder/', {'resposta': 1}, format='json').status_code, 400
+        )
 
         self.client.force_authenticate(self.prof)
         self.client.post(f'/api/aovivo/{sid}/avancar/')  # pergunta 2

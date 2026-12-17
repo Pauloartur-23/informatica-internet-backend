@@ -43,7 +43,8 @@ def _restante(sessao):
 
 def _ranking(sessao, limite=10):
     linhas = (
-        sessao.respostas.values('aluno_id', 'aluno__name', 'aluno__email', 'aluno__foto')
+        sessao.respostas
+        .values('aluno_id', 'aluno__name', 'aluno__email', 'aluno__foto')
         .annotate(pontos=Sum('pontos'))
         .order_by('-pontos', 'aluno__name')
     )
@@ -51,11 +52,14 @@ def _ranking(sessao, limite=10):
         sessao.respostas.filter(correta=True).values('aluno_id').annotate(n=Count('id')).values_list('aluno_id', 'n')
     )
     saida = []
-    for i, l in enumerate(linhas):
+    for i, linha in enumerate(linhas):
         saida.append({
-            'posicao': i + 1, 'aluno': l['aluno_id'],
-            'nome': l['aluno__name'] or (l['aluno__email'] or '').split('@')[0], 'foto': l['aluno__foto'] or '',
-            'pontos': l['pontos'] or 0, 'acertos': certos.get(l['aluno_id'], 0),
+            'posicao': i + 1,
+            'aluno': linha['aluno_id'],
+            'nome': linha['aluno__name'] or (linha['aluno__email'] or '').split('@')[0],
+            'foto': linha['aluno__foto'] or '',
+            'pontos': linha['pontos'] or 0,
+            'acertos': certos.get(linha['aluno_id'], 0),
         })
     return saida if limite is None else saida[:limite]
 
@@ -82,14 +86,20 @@ class AoVivoViewSet(GenericViewSet):
             sessao.save(update_fields=['estado'])
         blocos = {b.id: b for b in Bloco.objects.filter(id__in=sessao.questoes)}
         dados = {
-            'id': sessao.id, 'turma': sessao.turma_id, 'turma_nome': sessao.turma.nome,
-            'atividade': sessao.atividade_id, 'titulo': sessao.atividade.titulo,
-            'estado': sessao.estado, 'indice': sessao.indice, 'total': len(sessao.questoes),
-            'segundos': sessao.segundos, 'restante': _restante(sessao),
+            'id': sessao.id,
+            'turma': sessao.turma_id,
+            'turma_nome': sessao.turma.nome,
+            'atividade': sessao.atividade_id,
+            'titulo': sessao.atividade.titulo,
+            'estado': sessao.estado,
+            'indice': sessao.indice,
+            'total': len(sessao.questoes),
+            'segundos': sessao.segundos,
+            'restante': _restante(sessao),
             'papel': 'professor' if professor else 'aluno',
             'participantes': sessao.respostas.values('aluno').distinct().count(),
         }
-        if 0 <= sessao.indice < len(sessao.questoes) and sessao.estado in (Estado.PERGUNTA, Estado.RESULTADO):
+        if 0 <= sessao.indice < len(sessao.questoes) and sessao.estado in {Estado.PERGUNTA, Estado.RESULTADO}:
             bloco = blocos.get(sessao.questoes[sessao.indice])
             d = bloco.dados if bloco else {}
             pergunta = {'id': bloco.id if bloco else None, **sem_gabarito(d)}
@@ -106,11 +116,19 @@ class AoVivoViewSet(GenericViewSet):
             dados['pergunta'] = pergunta
             if not professor:
                 minha = respostas.filter(aluno=user).first()
-                dados['minha_resposta'] = None if not minha else {
-                    'resposta': minha.resposta,
-                    **({'correta': minha.correta, 'pontos': minha.pontos} if sessao.estado == Estado.RESULTADO else {}),
-                }
-        mostrar_ranking = professor or sessao.estado in (Estado.RESULTADO, Estado.FIM)
+                dados['minha_resposta'] = (
+                    None
+                    if not minha
+                    else {
+                        'resposta': minha.resposta,
+                        **(
+                            {'correta': minha.correta, 'pontos': minha.pontos}
+                            if sessao.estado == Estado.RESULTADO
+                            else {}
+                        ),
+                    }
+                )
+        mostrar_ranking = professor or sessao.estado in {Estado.RESULTADO, Estado.FIM}
         ranking = _ranking(sessao, limite=None)
         if mostrar_ranking:
             dados['ranking'] = ranking[:10] if sessao.estado != Estado.FIM else ranking
@@ -125,7 +143,13 @@ class AoVivoViewSet(GenericViewSet):
         if request.query_params.get('turma'):
             qs = qs.filter(turma_id=request.query_params['turma'])
         return Response([
-            {'id': s.id, 'turma': s.turma_id, 'turma_nome': s.turma.nome, 'titulo': s.atividade.titulo, 'estado': s.estado}
+            {
+                'id': s.id,
+                'turma': s.turma_id,
+                'turma_nome': s.turma.nome,
+                'titulo': s.atividade.titulo,
+                'estado': s.estado,
+            }
             for s in qs
         ])
 
@@ -137,7 +161,8 @@ class AoVivoViewSet(GenericViewSet):
         if not atividade.turma.eh_professor(request.user):
             raise PermissionDenied('Só o professor abre o quiz ao vivo.')
         questoes = [
-            b.id for b in Bloco.objects.filter(atividade=atividade, tipo='question').order_by('ordem', 'id')
+            b.id
+            for b in Bloco.objects.filter(atividade=atividade, tipo='question').order_by('ordem', 'id')
             if (b.dados or {}).get('modo') in MODOS_AO_VIVO
         ]
         if not questoes:
@@ -147,7 +172,10 @@ class AoVivoViewSet(GenericViewSet):
             estado=Estado.FIM, encerrado_em=timezone.now()
         )
         sessao = SessaoAoVivo.objects.create(
-            turma=atividade.turma, atividade=atividade, professor=request.user, questoes=questoes,
+            turma=atividade.turma,
+            atividade=atividade,
+            professor=request.user,
+            questoes=questoes,
             segundos=ser.validated_data['segundos'],
         )
         return Response(self._estado(sessao), status=status.HTTP_201_CREATED)
@@ -195,7 +223,12 @@ class AoVivoViewSet(GenericViewSet):
         # Acertar vale de 500 a 1000 pontos: quanto mais rápido, mais pontos.
         pontos = round(500 + 500 * (restante / sessao.segundos)) if certo else 0
         RespostaAoVivo.objects.create(
-            sessao=sessao, aluno=user, indice=sessao.indice, resposta=resposta, correta=certo, pontos=pontos,
+            sessao=sessao,
+            aluno=user,
+            indice=sessao.indice,
+            resposta=resposta,
+            correta=certo,
+            pontos=pontos,
             tempo_ms=tempo_ms,
         )
         return Response(self._estado(sessao), status=status.HTTP_201_CREATED)
