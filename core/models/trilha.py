@@ -66,3 +66,14 @@ class Certificado(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['trilha', 'aluno'], name='certificado_unico')]
+
+
+class LembreteEnviado(models.Model):
+    """Guarda que o lembrete de prazo já foi mandado, para não mandar duas vezes."""
+
+    atividade = models.ForeignKey(Atividade, on_delete=models.CASCADE, related_name='lembretes')
+    aluno = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='lembretes')
+    enviado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['atividade', 'aluno'], name='lembrete_unico')]

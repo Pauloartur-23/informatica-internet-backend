@@ -1,4 +1,10 @@
+from datetime import timedelta
+from io import StringIO
+
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.management import call_command
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from core.models import Atividade, Bloco, Entrega, Matricula, Turma
@@ -150,3 +156,16 @@ class AoVivoTests(Base):
 
         self.client.force_authenticate(self.fora)
         self.assertEqual(self.client.get(f'/api/aovivo/{sid}/').status_code, 404)
+
+
+class LembreteTests(Base):
+    def test_manda_uma_vez_e_respeita_preferencia(self):
+        self.tar.prazo = timezone.now() + timedelta(hours=5)
+        self.tar.save()
+        self.outro.lembretes_email = False
+        self.outro.save()
+        call_command('enviar_lembretes', stdout=StringIO())
+        self.assertEqual([m.to for m in mail.outbox], [['a@x.com']])
+        self.assertIn('Faça', mail.outbox[0].subject)
+        call_command('enviar_lembretes', stdout=StringIO())
+        self.assertEqual(len(mail.outbox), 1)

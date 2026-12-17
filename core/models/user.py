@@ -54,6 +54,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     foto = models.URLField(max_length=500, blank=True, default='', verbose_name=_('Foto de perfil'))
     capa = models.URLField(max_length=500, blank=True, default='', verbose_name=_('Capa do perfil'))
     bio = models.CharField(max_length=280, blank=True, default='', verbose_name=_('Sobre mim'))
+    lembretes_email = models.BooleanField(default=True, verbose_name=_('Receber lembretes de prazo por e-mail'))
 
     termos_aceitos_em = models.DateTimeField(
         null=True,

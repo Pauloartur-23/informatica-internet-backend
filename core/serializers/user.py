@@ -8,7 +8,7 @@ from core.models import User
 class UserSerializer(ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'email', 'name', 'foto', 'capa', 'bio']
+        fields = ['id', 'email', 'name', 'foto', 'capa', 'bio', 'lembretes_email']
         read_only_fields = ['id', 'email']
 
 
