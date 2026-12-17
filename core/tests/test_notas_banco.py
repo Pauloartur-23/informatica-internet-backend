@@ -39,8 +39,8 @@ class NotasTests(Base):
         resp = self.client.get(f'/api/turmas/{self.turma.id}/notas/')
         self.assertEqual(resp.status_code, 200)
         linha = resp.data['alunos'][0]
-        self.assertEqual(linha['periodos'][str(self.p1)], '8.00')
-        self.assertEqual(linha['periodos'][str(self.p2)], '10.00')
+        self.assertEqual(linha['notas_periodos'][str(self.p1)], '8.00')
+        self.assertEqual(linha['notas_periodos'][str(self.p2)], '10.00')
         # (8*1 + 10*2) / 3 = 9.33
         self.assertEqual(linha['final'], '9.33')
         self.assertEqual(linha['situacao'], 'aprovado')

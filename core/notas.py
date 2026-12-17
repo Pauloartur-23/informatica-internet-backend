@@ -141,7 +141,7 @@ def notas_do_aluno(turma, aluno, contas=None, entregas=None):
     notas_periodo = {k: _nota_periodo(turma, v) for k, v in itens_por_periodo.items()}
     final = _nota_final(turma, lista_periodos, notas_periodo)
     return {
-        'periodos': {str(k) if k is not None else 'geral': (str(v) if v is not None else None) for k, v in notas_periodo.items()},
+        'notas_periodos': {str(k) if k is not None else 'geral': (str(v) if v is not None else None) for k, v in notas_periodo.items()},
         'final': None if final is None else str(final),
         'situacao': _situacao(turma, periodos, final),
         'atividades': atividades_out,
