@@ -18,6 +18,12 @@ class Atividade(models.Model):
         TAREFA = 'tarefa', 'Tarefa'
         PROVA = 'prova', 'Prova'
 
+    class Formato(models.TextChoices):
+        PADRAO = 'padrao', 'Padrão'
+        VIDEOAULA = 'videoaula', 'Videoaula'
+        AULA_AO_VIVO = 'aula_ao_vivo', 'Aula ao vivo (videochamada)'
+        PROVA_AO_VIVO = 'prova_ao_vivo', 'Prova ao vivo (projetada)'
+
     class Status(models.TextChoices):
         RASCUNHO = 'rascunho', 'Rascunho'
         PUBLICADA = 'publicada', 'Publicada'
@@ -37,6 +43,10 @@ class Atividade(models.Model):
         verbose_name=_('Autor'),
     )
     tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.MATERIAL)
+    formato = models.CharField(max_length=16, choices=Formato.choices, default=Formato.PADRAO)
+    # Aula ao vivo: quando a chamada começa e quanto tempo deve durar
+    inicio_em = models.DateTimeField(null=True, blank=True, verbose_name=_('Começa em'))
+    duracao = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name=_('Duração (minutos)'))
     titulo = models.CharField(max_length=200, verbose_name=_('Título'))
     descricao = models.TextField(blank=True, verbose_name=_('Descrição'))
     capa = models.URLField(blank=True, max_length=500, verbose_name=_('Imagem de capa'))

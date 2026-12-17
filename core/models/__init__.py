@@ -8,3 +8,4 @@ from .banco import BancoQuestoes, Questao
 from .trilha import Certificado, LembreteEnviado, Leitura, Trilha, TrilhaPasso
 from .aovivo import RespostaAoVivo, SessaoAoVivo
 from .notificacao import InscricaoPush, Notificacao
+from .comunicacao import Chamada, LeituraGrupo, Mensagem, ParticipanteChamada, SinalChamada

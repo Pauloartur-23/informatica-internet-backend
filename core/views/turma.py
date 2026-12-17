@@ -83,6 +83,20 @@ class TurmaViewSet(ModelViewSet):
         turma.save(update_fields=['codigo', 'atualizado_em'])
         return Response(TurmaSerializer(turma, context=self.get_serializer_context()).data)
 
+    @extend_schema(summary='Convidar pessoas cadastradas por e-mail')
+    @action(detail=True, methods=['post'])
+    def convidar(self, request, pk=None):
+        from core.views.comunicacao import convidar_por_email  # noqa: PLC0415 (evita import circular)
+
+        turma = self.get_object()
+        exigir_professor(request.user, turma)
+        emails = request.data.get('emails') or []
+        if isinstance(emails, str):
+            emails = emails.replace(';', ',').replace('\n', ',').split(',')
+        if not emails:
+            raise ValidationError({'emails': 'Informe ao menos um e-mail.'})
+        return Response(convidar_por_email(turma, request.user, emails))
+
     @extend_schema(summary='Pessoas da turma', responses={200: MatriculaSerializer(many=True)})
     @action(detail=True, methods=['get'])
     def pessoas(self, request, pk=None):

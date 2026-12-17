@@ -32,6 +32,8 @@ from core.views import (
     AoVivoViewSet,
     NotificacaoViewSet,
     AgendaIcsView,
+    ChamadaViewSet,
+    ConversaViewSet,
 )
 from uploader.router import router as uploader_router
 from uploader.views import serve_stored_file
@@ -51,6 +53,8 @@ router.register(r'trilhas', TrilhaViewSet, basename='trilhas')
 router.register(r'leituras', LeituraViewSet, basename='leituras')
 router.register(r'aovivo', AoVivoViewSet, basename='aovivo')
 router.register(r'notificacoes', NotificacaoViewSet, basename='notificacoes')
+router.register(r'conversas', ConversaViewSet, basename='conversas')
+router.register(r'chamadas', ChamadaViewSet, basename='chamadas')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

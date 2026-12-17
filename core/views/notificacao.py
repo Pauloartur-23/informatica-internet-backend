@@ -5,6 +5,7 @@ from datetime import timedelta
 from datetime import timezone as dt_timezone
 
 from django.conf import settings
+from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -107,13 +108,11 @@ class AgendaIcsView(APIView):
         atividades = (
             Atividade.objects
             .select_related('turma')
+            .filter(turma_id__in=turmas, turma__arquivada=False)
             .filter(
-                turma_id__in=turmas,
-                prazo__isnull=False,
-                turma__arquivada=False,
-                prazo__gte=timezone.now() - timedelta(days=60),
+                Q(prazo__gte=timezone.now() - timedelta(days=60), tipo__in=['tarefa', 'prova'])
+                | Q(inicio_em__gte=timezone.now() - timedelta(days=60))
             )
-            .exclude(tipo=Atividade.Tipo.MATERIAL)
         )
         site = settings.FRONTEND_URLS[0]
         agora = _data(timezone.now())
@@ -131,17 +130,22 @@ class AgendaIcsView(APIView):
         for a in atividades:
             if a.turma_id not in prof and not a.visivel_para_alunos:
                 continue
-            fim = a.prazo
             link = f'{site}/turmas/{a.turma_id}/atividades/{a.id}'
-            tipo = 'Prova' if a.tipo == Atividade.Tipo.PROVA else 'Tarefa'
+            if a.inicio_em:
+                inicio, fim = a.inicio_em, a.inicio_em + timedelta(minutes=a.duracao or 50)
+                tipo, texto = 'Aula ao vivo', 'Videochamada na Sala.'
+            else:
+                inicio, fim = a.prazo - timedelta(minutes=30), a.prazo
+                tipo = 'Prova' if a.tipo == Atividade.Tipo.PROVA else 'Tarefa'
+                texto = 'Prazo de entrega na Sala.'
             linhas += [
                 'BEGIN:VEVENT',
                 f'UID:atividade-{a.id}@sala',
                 f'DTSTAMP:{agora}',
-                f'DTSTART:{_data(fim - timedelta(minutes=30))}',
+                f'DTSTART:{_data(inicio)}',
                 f'DTEND:{_data(fim)}',
                 f'SUMMARY:{_esc(f"{tipo}: {a.titulo} ({a.turma.nome})")}',
-                f'DESCRIPTION:{_esc(f"Prazo de entrega na Sala.\n{link}")}',
+                f'DESCRIPTION:{_esc(texto + chr(10) + link)}',
                 f'URL:{link}',
                 'BEGIN:VALARM',
                 'ACTION:DISPLAY',

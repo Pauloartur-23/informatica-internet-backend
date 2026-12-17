@@ -40,6 +40,22 @@ class Bloco(models.Model):
         COMPARACAO = 'compare', 'Comparação'
         BOTAO = 'button', 'Botão'
         QUESTAO = 'question', 'Questão'
+        RESUMO = 'summary', 'Resumo'
+        OBJETIVOS = 'objectives', 'Objetivos'
+        DEFINICAO = 'definition', 'Definição'
+        FORMULA = 'formula', 'Fórmula'
+        DESTAQUE = 'highlight', 'Frase em destaque'
+        ABAS = 'tabs', 'Abas'
+        COLUNAS = 'columns', 'Colunas'
+        CARTOES_GRADE = 'cards', 'Cartões'
+        NUMEROS = 'stats', 'Números'
+        PERGUNTAS = 'faq', 'Perguntas frequentes'
+        SPOILER = 'spoiler', 'Resposta escondida'
+        PESSOA = 'person', 'Pessoa'
+        MAPA_IDEIAS = 'mindmap', 'Mapa de ideias'
+        CONTAGEM = 'countdown', 'Contagem regressiva'
+        MAPA = 'map', 'Mapa'
+        ATIVIDADE_PRATICA = 'practice', 'Atividade prática'
 
     atividade = models.ForeignKey(Atividade, on_delete=models.CASCADE, related_name='blocos')
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

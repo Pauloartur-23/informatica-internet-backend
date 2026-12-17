@@ -31,6 +31,11 @@ except ImportError:  # sem a biblioteca, as notificações ficam só no sino
     WebPushException = Exception
 
 logger = logging.getLogger(__name__)
+FORMATO_ATIVIDADE = {
+    'videoaula': 'Videoaula nova',
+    'aula_ao_vivo': 'Aula ao vivo marcada',
+    'prova_ao_vivo': 'Prova ao vivo',
+}
 TIPO_ATIVIDADE = {'material': 'Material novo', 'tarefa': 'Tarefa nova', 'prova': 'Prova nova'}
 
 
@@ -120,7 +125,7 @@ def _atividade(sender, instance, created, **kwargs):
     notificar(
         _alunos(a.turma),
         Notificacao.Tipo.ATIVIDADE,
-        f'{TIPO_ATIVIDADE.get(a.tipo, "Atividade nova")}: {a.titulo}',
+        f'{FORMATO_ATIVIDADE.get(a.formato) or TIPO_ATIVIDADE.get(a.tipo, "Atividade nova")}: {a.titulo}',
         f'{a.turma.nome}{prazo}',
         f'/turmas/{a.turma_id}/atividades/{a.id}',
         a.turma,
