@@ -7,3 +7,4 @@ from .entrega import Entrega
 from .banco import BancoQuestoes, Questao
 from .trilha import Certificado, LembreteEnviado, Leitura, Trilha, TrilhaPasso
 from .aovivo import RespostaAoVivo, SessaoAoVivo
+from .notificacao import InscricaoPush, Notificacao

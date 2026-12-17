@@ -30,6 +30,8 @@ from core.views import (
     LeituraViewSet,
     VerificarCertificadoView,
     AoVivoViewSet,
+    NotificacaoViewSet,
+    AgendaIcsView,
 )
 from uploader.router import router as uploader_router
 from uploader.views import serve_stored_file
@@ -48,6 +50,7 @@ router.register(r'questoes', QuestaoViewSet, basename='questoes')
 router.register(r'trilhas', TrilhaViewSet, basename='trilhas')
 router.register(r'leituras', LeituraViewSet, basename='leituras')
 router.register(r'aovivo', AoVivoViewSet, basename='aovivo')
+router.register(r'notificacoes', NotificacaoViewSet, basename='notificacoes')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -75,6 +78,7 @@ urlpatterns = [
     path('api/acesso/redefinir-senha/', RedefinirSenhaView.as_view(), name='redefinir_senha'),
     path('api/busca/', BuscaView.as_view(), name='busca'),
     path('api/boletim/', BoletimView.as_view(), name='boletim'),
+    path('api/agenda/<str:token>.ics', AgendaIcsView.as_view(), name='agenda_ics'),
     path('api/certificados/<str:codigo>/', VerificarCertificadoView.as_view(), name='verificar_certificado'),
     # API
     path('api/', include(router.urls)),

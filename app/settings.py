@@ -256,6 +256,11 @@ REST_FRAMEWORK = {
 # Client ID do Google Identity Services (o mesmo que vai no VITE_GOOGLE_CLIENT_ID do front).
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
 
+# Push do navegador (notificação com a Sala fechada). Gere o par com: python manage.py gerar_chaves_push
+VAPID_PUBLIC_KEY = os.getenv('VAPID_PUBLIC_KEY', '')
+VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '')
+VAPID_CONTATO = os.getenv('VAPID_CONTATO', 'mailto:contato@sala.dev')
+
 # Sem EMAIL_HOST, o e-mail aparece no terminal do servidor (bom para testar localmente).
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')
 EMAIL_BACKEND = (

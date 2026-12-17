@@ -54,6 +54,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     foto = models.URLField(max_length=500, blank=True, default='', verbose_name=_('Foto de perfil'))
     capa = models.URLField(max_length=500, blank=True, default='', verbose_name=_('Capa do perfil'))
     bio = models.CharField(max_length=280, blank=True, default='', verbose_name=_('Sobre mim'))
+    # Endereço secreto do calendário (.ics) para assinar no Google Agenda; vazio até a pessoa pedir.
+    token_agenda = models.CharField(max_length=40, blank=True, default='', db_index=True)
+    # {tipo: false} desliga aquele tipo de notificação; o que não está aqui fica ligado.
+    notificacoes_off = models.JSONField(default=dict, blank=True)
     lembretes_email = models.BooleanField(default=True, verbose_name=_('Receber lembretes de prazo por e-mail'))
 
     termos_aceitos_em = models.DateTimeField(

@@ -169,3 +169,44 @@ class LembreteTests(Base):
         self.assertIn('Faça', mail.outbox[0].subject)
         call_command('enviar_lembretes', stdout=StringIO())
         self.assertEqual(len(mail.outbox), 1)
+
+
+class NotificacaoTests(Base):
+    def test_atividade_publicada_avisa_alunos_uma_vez(self):
+        from core.models import Notificacao
+
+        a = Atividade.objects.create(
+            turma=self.turma, autor=self.prof, tipo='tarefa', titulo='Lista 9', status='rascunho'
+        )
+        self.assertFalse(Notificacao.objects.filter(titulo__contains='Lista 9').exists())
+        a.status = 'publicada'
+        a.save()
+        a.save()
+        self.assertEqual(Notificacao.objects.filter(titulo__contains='Lista 9').count(), 2)  # Ana e Bia
+        self.client.force_authenticate(self.aluno)
+        r = self.client.get('/api/notificacoes/')
+        self.assertGreaterEqual(r.data['nao_lidas'], 1)
+        self.client.post('/api/notificacoes/ler-todas/')
+        self.assertEqual(self.client.get('/api/notificacoes/').data['nao_lidas'], 0)
+
+    def test_preferencia_desliga_tipo(self):
+        from core.models import Notificacao
+
+        self.aluno.notificacoes_off = {'atividade': False}
+        self.aluno.save()
+        Atividade.objects.create(turma=self.turma, autor=self.prof, tipo='tarefa', titulo='Lista X', status='publicada')
+        self.assertFalse(Notificacao.objects.filter(usuario=self.aluno, titulo__contains='Lista X').exists())
+        self.assertTrue(Notificacao.objects.filter(usuario=self.outro, titulo__contains='Lista X').exists())
+
+    def test_agenda_ics(self):
+        self.tar.prazo = timezone.now() + timedelta(days=2)
+        self.tar.save()
+        self.client.force_authenticate(self.aluno)
+        url = self.client.post('/api/notificacoes/agenda/').data['url']
+        caminho = url[url.index('/api/') :]
+        self.client.force_authenticate(None)
+        r = self.client.get(caminho)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'BEGIN:VEVENT', r.content)
+        self.assertIn('Faça'.encode(), r.content)
+        self.assertEqual(self.client.get('/api/agenda/tokenerradotokenerrado.ics').status_code, 404)
