@@ -11,6 +11,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.decorators import action
@@ -161,7 +162,7 @@ def convidar_por_email(turma, quem, emails):
         email = (bruto or '').strip().lower()
         if email and '@' in email and email not in limpos:
             limpos.append(email)
-    link = f'/entrar/{turma.codigo}'
+    link = f'/convite/{turma.codigo}'
     base = (settings.FRONTEND_URLS[0] if settings.FRONTEND_URLS else '').rstrip('/')
     for email in limpos[:50]:
         u = User.objects.filter(email__iexact=email).first()
@@ -271,7 +272,11 @@ class ChamadaViewSet(GenericViewSet):
         if not chamada.ativa:
             return Response({'encerrada': True, 'chamada': self._resumo(chamada)})
         agora = timezone.now()
-        eu, _criado = ParticipanteChamada.objects.get_or_create(chamada=chamada, usuario=request.user)
+        eu, criado = ParticipanteChamada.objects.get_or_create(chamada=chamada, usuario=request.user)
+        if criado or eu.saiu or eu.visto_em < agora - AUSENTE_APOS or request.data.get('novo'):
+            # Entrou (ou voltou): sinais antigos de uma conexão anterior não servem mais.
+            SinalChamada.objects.filter(chamada=chamada).filter(Q(de=request.user) | Q(para=request.user)).delete()
+            eu.entrou_em = agora
         eu.visto_em = agora
         eu.saiu = False
         for campo, chave in (
