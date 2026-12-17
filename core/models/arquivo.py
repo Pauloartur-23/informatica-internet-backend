@@ -29,6 +29,9 @@ class Arquivo(models.Model):
         blank=True,
         verbose_name=_('Entrega'),
     )
+    aviso = models.ForeignKey(
+        'core.Aviso', on_delete=models.CASCADE, related_name='arquivos', null=True, blank=True, verbose_name=_('Aviso')
+    )
     enviado_por = models.ForeignKey(
         'core.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='arquivos'
     )

@@ -80,6 +80,7 @@ class AtividadeSerializer(ModelSerializer):
             'publicar_em',
             'prazo',
             'pontos',
+            'rubrica',
             'tempo_limite',
             'tentativas',
             'embaralhar',
@@ -98,6 +99,21 @@ class AtividadeSerializer(ModelSerializer):
         total = sum(1 for b in obj.blocos.all() if b.tipo == 'question')
         # Com sorteio, cada aluno responde só `sortear` questões.
         return min(total, obj.sortear) if obj.sortear else total
+
+    def validate_rubrica(self, valor):
+        if not isinstance(valor, list) or len(valor) > 12:
+            raise serializers.ValidationError('A rubrica aceita até 12 critérios.')
+        limpa = []
+        for c in valor:
+            niveis = c.get('niveis') if isinstance(c, dict) else None
+            if not isinstance(niveis, list) or not 1 <= len(niveis) <= 6:
+                raise serializers.ValidationError('Cada critério precisa de 1 a 6 níveis.')
+            try:
+                niveis = [{'nome': str(n.get('nome', ''))[:80], 'pontos': float(n.get('pontos') or 0)} for n in niveis]
+            except (TypeError, ValueError, AttributeError):
+                raise serializers.ValidationError('Os pontos dos níveis precisam ser números.') from None
+            limpa.append({'criterio': str(c.get('criterio', ''))[:120], 'niveis': niveis})
+        return limpa
 
     def validate(self, attrs):
         attrs = self._validar_basico(attrs)

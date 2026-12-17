@@ -7,6 +7,7 @@ from .user import UserRegistrationView, UserViewSet
 from .turma import AvisoViewSet, TurmaViewSet
 from .atividade import AtividadeViewSet, EntregaViewSet
 from .arquivo import ArquivoViewSet
+from .comentario import ComentarioViewSet
 from .busca import BuscaView
 from .acesso import EsqueciSenhaView, GoogleLoginView, RedefinirSenhaView
 from .banco import BancoViewSet, BoletimView, QuestaoViewSet

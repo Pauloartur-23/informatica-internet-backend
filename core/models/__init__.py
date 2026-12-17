@@ -1,5 +1,5 @@
 from .user import User
-from .turma import Aviso, Matricula, Periodo, Turma
+from .turma import Aviso, Comentario, Matricula, Periodo, Turma
 from .atividade import Atividade
 from .bloco import Bloco
 from .arquivo import Arquivo

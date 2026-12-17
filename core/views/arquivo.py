@@ -34,8 +34,9 @@ class ArquivoViewSet(
             | Q(atividade__turma_id__in=minhas_turmas)
             | Q(entrega__aluno=user)
             | Q(entrega__atividade__turma_id__in=professor_em)
+            | Q(aviso__turma_id__in=minhas_turmas)
         ).distinct()
-        for campo in ('atividade', 'entrega'):
+        for campo in ('atividade', 'entrega', 'aviso'):
             valor = self.request.query_params.get(campo)
             if valor:
                 qs = qs.filter(**{campo: valor})
@@ -45,6 +46,11 @@ class ArquivoViewSet(
         user = self.request.user
         atividade = serializer.validated_data.get('atividade')
         entrega = serializer.validated_data.get('entrega')
+        aviso = serializer.validated_data.get('aviso')
+        if sum(bool(x) for x in (atividade, entrega, aviso)) > 1:
+            raise ValidationError('Anexe o arquivo a uma coisa só: atividade, entrega ou aviso.')
+        if aviso and not aviso.turma.eh_professor(user):
+            raise PermissionDenied('Só o professor pode anexar arquivos ao aviso.')
         if atividade and not atividade.turma.eh_professor(user):
             raise PermissionDenied('Só o professor pode anexar arquivos à atividade.')
         if entrega:

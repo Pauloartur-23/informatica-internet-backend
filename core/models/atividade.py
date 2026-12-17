@@ -50,6 +50,7 @@ class Atividade(models.Model):
     publicar_em = models.DateTimeField(null=True, blank=True, verbose_name=_('Programar publicação'))
     prazo = models.DateTimeField(null=True, blank=True, verbose_name=_('Prazo de entrega'))
     pontos = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True, verbose_name=_('Valor'))
+    rubrica = models.JSONField(default=list, blank=True, verbose_name=_('Rubrica'))
 
     # Configurações de prova
     tempo_limite = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Tempo limite (minutos)'))

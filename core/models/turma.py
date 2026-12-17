@@ -103,6 +103,7 @@ class Aviso(models.Model):
     turma = models.ForeignKey(Turma, on_delete=models.CASCADE, related_name='avisos')
     autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='avisos')
     texto = models.TextField(verbose_name=_('Texto'))
+    imagem = models.URLField(max_length=600, blank=True, verbose_name=_('Imagem'))
     fixado = models.BooleanField(default=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
@@ -132,3 +133,31 @@ class Periodo(models.Model):
 
     def __str__(self):
         return f'{self.turma.nome} · {self.nome}'
+
+
+class Comentario(models.Model):
+    """
+    Comentário num aviso do mural ou numa atividade.
+    Na atividade, `aluno` vazio é comentário para a turma; preenchido é conversa particular entre o aluno e os professores.
+    """
+
+    aviso = models.ForeignKey(Aviso, on_delete=models.CASCADE, null=True, blank=True, related_name='comentarios')
+    atividade = models.ForeignKey('core.Atividade', on_delete=models.CASCADE, null=True, blank=True, related_name='comentarios')
+    aluno = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name='conversas_particulares'
+    )
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='comentarios')
+    texto = models.TextField(max_length=3000)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['criado_em']
+        verbose_name = 'Comentário'
+        verbose_name_plural = 'Comentários'
+
+    def __str__(self):
+        return self.texto[:60]
+
+    @property
+    def turma(self):
+        return self.aviso.turma if self.aviso_id else self.atividade.turma

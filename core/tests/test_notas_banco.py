@@ -1,3 +1,5 @@
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
 from datetime import date, timedelta
 
 from django.utils import timezone
@@ -159,3 +161,53 @@ class BancoTests(Base):
         self.como(self.prof)
         resp = self.client.post('/api/bancos/analisar/', {'texto': '   '}, format='json')
         self.assertEqual(resp.status_code, 400)
+
+
+class ComentariosAvisosTests(APITestCase):
+    def setUp(self):
+        from core.models import Aviso, Matricula, Turma
+        U = get_user_model()
+        self.prof = U.objects.create_user(email='p@x.com', password='x12345678', name='Prof')
+        self.aluno = U.objects.create_user(email='a@x.com', password='x12345678', name='Aluno')
+        self.outro = U.objects.create_user(email='o@x.com', password='x12345678', name='Outro')
+        self.fora = U.objects.create_user(email='f@x.com', password='x12345678', name='Fora')
+        self.turma = Turma.objects.create(nome='T', dono=self.prof)
+        Matricula.objects.create(turma=self.turma, usuario=self.prof, papel='professor')
+        Matricula.objects.create(turma=self.turma, usuario=self.aluno, papel='aluno')
+        Matricula.objects.create(turma=self.turma, usuario=self.outro, papel='aluno')
+        self.aviso = Aviso.objects.create(turma=self.turma, autor=self.prof, texto='Oi', imagem='https://exemplo.com/a.jpg')
+        from core.models import Atividade
+        self.ativ = Atividade.objects.create(turma=self.turma, autor=self.prof, tipo='tarefa', titulo='T1', status='publicada')
+
+    def test_comentario_no_aviso(self):
+        self.client.force_authenticate(self.aluno)
+        r = self.client.post('/api/comentarios/', {'aviso': self.aviso.id, 'texto': 'Valeu!'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.get(f'/api/turmas/{self.turma.id}/avisos/')
+        self.assertEqual(r.data[0]['total_comentarios'], 1)
+        self.assertEqual(r.data[0]['imagem'], 'https://exemplo.com/a.jpg')
+        self.client.force_authenticate(self.fora)
+        r = self.client.post('/api/comentarios/', {'aviso': self.aviso.id, 'texto': 'Intruso'}, format='json')
+        self.assertEqual(r.status_code, 403)
+
+    def test_conversa_particular(self):
+        self.client.force_authenticate(self.aluno)
+        r = self.client.post('/api/comentarios/', {'atividade': self.ativ.id, 'aluno': self.aluno.id, 'texto': 'Dúvida'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.post('/api/comentarios/', {'atividade': self.ativ.id, 'aluno': self.outro.id, 'texto': 'x'}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.client.force_authenticate(self.outro)
+        r = self.client.get(f'/api/comentarios/?atividade={self.ativ.id}&aluno={self.aluno.id}')
+        self.assertEqual(r.data, [])
+        self.client.force_authenticate(self.prof)
+        r = self.client.get(f'/api/comentarios/?atividade={self.ativ.id}&aluno={self.aluno.id}')
+        self.assertEqual(len(r.data), 1)
+        self.assertFalse(r.data[0]['autor_professor'])
+
+    def test_rubrica_validada(self):
+        self.client.force_authenticate(self.prof)
+        r = self.client.patch(f'/api/atividades/{self.ativ.id}/', {'rubrica': [{'criterio': 'Clareza', 'niveis': [{'nome': 'Ótimo', 'pontos': 5}, {'nome': 'Fraco', 'pontos': '1'}]}]}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data['rubrica'][0]['niveis'][1]['pontos'], 1.0)
+        r = self.client.patch(f'/api/atividades/{self.ativ.id}/', {'rubrica': [{'criterio': 'X', 'niveis': []}]}, format='json')
+        self.assertEqual(r.status_code, 400)

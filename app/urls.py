@@ -9,6 +9,7 @@ from rest_framework.routers import DefaultRouter
 
 from core.views import (
     ArquivoViewSet,
+    ComentarioViewSet,
     BancoViewSet,
     BoletimView,
     QuestaoViewSet,
@@ -37,6 +38,7 @@ router.register(r'avisos', AvisoViewSet, basename='avisos')
 router.register(r'atividades', AtividadeViewSet, basename='atividades')
 router.register(r'entregas', EntregaViewSet, basename='entregas')
 router.register(r'arquivos', ArquivoViewSet, basename='arquivos')
+router.register(r'comentarios', ComentarioViewSet, basename='comentarios')
 router.register(r'bancos', BancoViewSet, basename='bancos')
 router.register(r'questoes', QuestaoViewSet, basename='questoes')
 
